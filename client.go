@@ -95,6 +95,30 @@ func WithRetry(attempts int, backoff time.Duration) Option {
 	}
 }
 
+// WithLogger sets an optional logger for HTTP and retry events. Log entries
+// contain safe metadata and redacted errors only; credentials, tokens,
+// request bodies, and payloads are never logged.
+func WithLogger(logger Logger) Option {
+	return func(c *Client) {
+		c.logger = logger
+	}
+}
+
+// WithBusyRetry sets the retry policy for read-only commands when the portal
+// returns its business-level density/rate-limit error (ErrPortalBusy).
+// attempts includes the first request; backoff is the initial wait and doubles
+// on each attempt. Mutations are never retried.
+func WithBusyRetry(attempts int, backoff time.Duration) Option {
+	return func(c *Client) {
+		if attempts > 0 {
+			c.busyRetryAttempts = attempts
+		}
+		if backoff >= 0 {
+			c.busyRetryBackoff = backoff
+		}
+	}
+}
+
 // WithEnvironment selects the portal environment.
 func WithEnvironment(env Environment) Option {
 	return func(c *Client) {
@@ -135,6 +159,10 @@ type Client struct {
 	retryAttempts int
 	retryBackoff  time.Duration
 	userAgent     string
+	logger        Logger
+
+	busyRetryAttempts int
+	busyRetryBackoff  time.Duration
 
 	mu    sync.RWMutex
 	token string
@@ -146,13 +174,15 @@ type Client struct {
 // NewClient returns a new client for the live portal.
 func NewClient(opts ...Option) *Client {
 	c := &Client{
-		env:           Production,
-		baseURL:       ProductionBaseURL,
-		httpClient:    &http.Client{},
-		timeout:       defaultTimeout,
-		retryAttempts: defaultRetryCount,
-		retryBackoff:  defaultRetryBackoff,
-		userAgent:     DefaultUserAgent,
+		env:               Production,
+		baseURL:           ProductionBaseURL,
+		httpClient:        &http.Client{},
+		timeout:           defaultTimeout,
+		retryAttempts:     defaultRetryCount,
+		retryBackoff:      defaultRetryBackoff,
+		userAgent:         DefaultUserAgent,
+		busyRetryAttempts: 1,
+		busyRetryBackoff:  defaultRetryBackoff,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -171,6 +201,12 @@ func NewClient(opts ...Option) *Client {
 	}
 	if c.retryBackoff < 0 {
 		c.retryBackoff = 0
+	}
+	if c.busyRetryAttempts < 1 {
+		c.busyRetryAttempts = 1
+	}
+	if c.busyRetryBackoff < 0 {
+		c.busyRetryBackoff = 0
 	}
 	return c
 }
@@ -247,7 +283,7 @@ func sleepWithContext(ctx context.Context, delay time.Duration) error {
 // true and only a network error or HTTP 5xx occurs, it tries up to the
 // configured number of attempts with exponential backoff; business-rule
 // errors returned by the portal with HTTP 200 are not retried.
-func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page string, retryable bool) ([]byte, error) {
+func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page, callID string, retryable bool) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -270,14 +306,39 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 			attempts = 1
 		}
 	}
+	logEvent := func(level, event string, attempt, status int, started time.Time, err error) {
+		entry := LogEntry{
+			Level:      level,
+			Event:      event,
+			Op:         op,
+			Command:    command,
+			PageName:   page,
+			CallID:     callID,
+			Method:     method,
+			Path:       path,
+			Attempt:    attempt,
+			StatusCode: status,
+			Duration:   time.Since(started),
+		}
+		if err != nil {
+			entry.Error = err.Error()
+		}
+		c.log(entry)
+	}
 
 	var lastErr error
 	for attempt := 1; attempt <= attempts; attempt++ {
+		started := time.Now()
 		if err := ctx.Err(); err != nil {
 			if lastErr != nil {
+				if apiErr, ok := lastErr.(*APIError); ok && apiErr.Attempts == 0 {
+					apiErr.Attempts = attempt
+				}
 				return nil, lastErr
 			}
-			return nil, &APIError{Op: op, Command: command, PageName: page, Err: err}
+			apiErr := &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: err}
+			logEvent("error", "request", attempt, 0, started, apiErr)
+			return nil, apiErr
 		}
 
 		var body io.Reader
@@ -286,7 +347,9 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 		}
 		req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 		if err != nil {
-			return nil, &APIError{Op: op, Command: command, PageName: page, Err: redactRequestError(err)}
+			apiErr := &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: 1, Err: redactRequestError(err)}
+			logEvent("error", "request", attempt, 0, started, apiErr)
+			return nil, apiErr
 		}
 		if form != nil {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -303,12 +366,15 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 
 		resp, err := c.httpClient.Do(req)
 		if err != nil {
-			lastErr = &APIError{Op: op, Command: command, PageName: page, Err: redactRequestError(err)}
+			lastErr = &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: redactRequestError(err)}
 			if attempt < attempts && ctx.Err() == nil {
-				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+				delay := c.backoffFor(attempt)
+				if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
+					logEvent("warn", "request_retry", attempt, 0, started, lastErr)
 					continue
 				}
 			}
+			logEvent("error", "request", attempt, 0, started, lastErr)
 			return nil, lastErr
 		}
 
@@ -319,34 +385,49 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				Op:         op,
 				Command:    command,
 				PageName:   page,
+				CallID:     callID,
+				Attempts:   attempt,
 				StatusCode: resp.StatusCode,
 				Err:        fmt.Errorf("read response: %w", readErr),
 			}
 			if attempt < attempts && ctx.Err() == nil {
 				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+					logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
 					continue
 				}
 			}
+			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
 			return nil, lastErr
 		}
 		if len(data) > maxResponseSize {
-			return nil, &APIError{
+			apiErr := &APIError{
 				Op:         op,
 				Command:    command,
 				PageName:   page,
+				CallID:     callID,
+				Attempts:   attempt,
 				StatusCode: resp.StatusCode,
 				Err:        errors.New("response exceeds size limit"),
 			}
+			logEvent("error", "request", attempt, resp.StatusCode, started, apiErr)
+			return nil, apiErr
 		}
 		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 			lastErr = httpStatusError(op, command, page, resp.StatusCode, data)
+			if apiErr, ok := lastErr.(*APIError); ok {
+				apiErr.CallID = callID
+				apiErr.Attempts = attempt
+			}
 			if resp.StatusCode >= http.StatusInternalServerError && attempt < attempts && ctx.Err() == nil {
 				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+					logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
 					continue
 				}
 			}
+			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
 			return nil, lastErr
 		}
+		logEvent("debug", "request", attempt, resp.StatusCode, started, nil)
 		return data, nil
 	}
 	return nil, lastErr
@@ -389,11 +470,11 @@ func redactRequestError(err error) error {
 	return err
 }
 
-func (c *Client) backoffFor(attempt int) time.Duration {
-	if c.retryBackoff <= 0 || attempt <= 0 {
+func exponentialBackoff(base time.Duration, attempt int) time.Duration {
+	if base <= 0 || attempt <= 0 {
 		return 0
 	}
-	delay := c.retryBackoff
+	delay := base
 	for i := 1; i < attempt; i++ {
 		if delay > (1<<62)/2 {
 			break
@@ -403,8 +484,16 @@ func (c *Client) backoffFor(attempt int) time.Duration {
 	return delay
 }
 
+func (c *Client) backoffFor(attempt int) time.Duration {
+	return exponentialBackoff(c.retryBackoff, attempt)
+}
+
+func (c *Client) busyBackoffFor(attempt int) time.Duration {
+	return exponentialBackoff(c.busyRetryBackoff, attempt)
+}
+
 func (c *Client) postForm(ctx context.Context, path, referer, op string, form url.Values, retryable bool) ([]byte, error) {
-	return c.request(ctx, http.MethodPost, path, nil, form, referer, "application/json", op, "", "", retryable)
+	return c.request(ctx, http.MethodPost, path, nil, form, referer, "application/json", op, "", "", "", retryable)
 }
 
 var callIDFallback atomic.Uint64

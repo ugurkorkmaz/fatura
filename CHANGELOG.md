@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.3.0] - 2026-12-19
+
+### Added
+
+- `WithLogger` structured logging hook with safe metadata and redacted errors.
+- `APIError.Attempts` reporting retry attempt counts.
+- `WithBusyRetry` optional portal-density retry for read-only requests.
+- `GetDownloadURL` helper for building token-bearing download URLs without a
+  network request.
+- `LoginWithTestUser` convenience flow for the test environment.
+
+### Changed
+
+- README documents observability and the new helpers.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added
