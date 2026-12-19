@@ -14,7 +14,8 @@ What the library does:
 - Computes all amounts in integer kuruş (minor units), producing the exact
   formatted strings, rates, and totals expected by the portal.
 - Validates input before any network call and reports every issue at once.
-- Lists documents and maps portal responses into typed details.
+- Lists documents, incoming portal documents, and external integrator
+  documents with typed rows.
 - Fetches portal-rendered HTML and downloads official document packages/PDFs.
 - Creates, lists, and responds to cancellation/objection requests.
 - Runs SMS and HSM signing flows.
@@ -25,7 +26,7 @@ What the library does:
   hatch for known portal commands.
 
 Out of scope: protobuf APIs, client-side HTML-to-PDF conversion, and
-portal-external integrator documents (`RG_ALICI_ENTEGRATOR`).
+unverified portal commands.
 
 ## Contents
 
@@ -39,11 +40,13 @@ portal-external integrator documents (`RG_ALICI_ENTEGRATOR`).
 8. [Cancellation and objection requests](#cancellation-and-objection-requests)
 9. [SMS and HSM signing](#sms-and-hsm-signing)
 10. [Generic command dispatch](#generic-command-dispatch)
-11. [Error handling](#error-handling)
-12. [Date, time, and money rules](#date-time-and-money-rules)
-13. [Portal behavior and limitations](#portal-behavior-and-limitations)
-14. [Testing and development](#testing-and-development)
-15. [Examples](#examples)
+11. [Observability and logging](#observability-and-logging)
+12. [Error handling](#error-handling)
+13. [Date, time, and money rules](#date-time-and-money-rules)
+14. [Portal behavior and limitations](#portal-behavior-and-limitations)
+15. [Verification status](#verification-status)
+16. [Testing and development](#testing-and-development)
+17. [Examples](#examples)
 
 ## Installation
 
@@ -1275,8 +1278,12 @@ Summary:
 - **Test portal:** SMS/HSM signing permissions may be denied; deletion may
   return `"Silinirken bir sorun oluştu."`; document creation may be rate-limited
   with `Hata kodu: 4`. These are portal behaviors and are surfaced as errors.
-- **Out of scope:** protobuf, HTML-to-PDF conversion, portal-external
-  integrator documents (`RG_ALICI_ENTEGRATOR`), and unverified commands.
+- **Incoming external documents:** `ListIncomingExternal` uses
+  `EARSIV_PORTAL_ENTEGRATOR_ADIMA_DUZENLENENLER_SORGULA` on
+  `RG_ALICI_ENTEGRATOR`; filters default to empty strings and rows default
+  missing document type/status to `FATURA` / `Onaylanmadı`.
+- **Out of scope:** protobuf, HTML-to-PDF conversion, and unverified built-in
+  commands (use `Dispatch` for known portal commands).
 
 ## Verification status
 

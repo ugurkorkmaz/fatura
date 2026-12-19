@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.2] - 2026-12-19
+
+### Fixed
+
+- README now reflects the implemented `ListIncomingExternal` integrator
+  listing, removes it from the out-of-scope list, and updates the table of
+  contents for observability and verification sections.
+
 ## [1.4.1] - 2026-12-19
 
 ### Added
