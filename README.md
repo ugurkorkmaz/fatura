@@ -1336,6 +1336,11 @@ FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
 The test portal may throttle document creation with `Hata kodu: 4`; retry later
 if that happens.
 
+A manual GitHub Actions workflow (`Live Integration`) can also run these checks
+with `workflow_dispatch`. Configure `FATURA_TEST_USER` and `FATURA_TEST_PASS`
+as repository secrets and choose whether the `write` input is `true`. Use only
+dedicated test credentials, never production credentials.
+
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
 race tests with a 70% coverage threshold, staticcheck, govulncheck, and
 compiles the integration-tagged tests. A tag push (`v*`) runs the release

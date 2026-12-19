@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.1] - 2026-12-19
+
+### Added
+
+- Manual `workflow_dispatch` GitHub Actions workflow for live integration
+  tests, with an optional write-test input.
+
+### Changed
+
+- README documents the manual live integration workflow and secret setup.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
