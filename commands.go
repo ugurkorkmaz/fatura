@@ -115,7 +115,7 @@ const (
 // therefore not treated as success.
 var commandSuccessPatterns = map[string][]string{
 	cmdInvoiceCreate.Name:         {"Faturanız başarıyla oluşturulmuştur"},
-	cmdInvoiceDelete.Name:         {"fatura başarıyla silindi"},
+	cmdInvoiceDelete.Name:         {"fatura başarıyla silindi", "belge başarıyla silindi"},
 	cmdProducerReceiptCreate.Name: {"Müstahsil Makbuzunuz başarıyla oluşturulmuştur"},
 	cmdSelfEmployedCreate.Name:    {"Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur"},
 }

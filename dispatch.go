@@ -225,8 +225,9 @@ func validateStringResponse(cmd gibCommand, data json.RawMessage, text string) e
 		return err
 	}
 	if patterns, ok := commandSuccessPatterns[cmd.Name]; ok {
+		normalizedText := foldTurkishCase(text)
 		for _, pattern := range patterns {
-			if strings.Contains(text, pattern) {
+			if strings.Contains(normalizedText, foldTurkishCase(pattern)) {
 				return nil
 			}
 		}
@@ -247,6 +248,14 @@ func validateStringResponse(cmd gibCommand, data json.RawMessage, text string) e
 		return err
 	}
 	return nil
+}
+
+var dotlessIReplacer = strings.NewReplacer("ı", "i")
+
+// foldTurkishCase lowercases text and folds the Turkish dotless i to i so
+// ASCII and Turkish casing variants of portal messages compare equally.
+func foldTurkishCase(text string) string {
+	return dotlessIReplacer.Replace(strings.ToLower(text))
 }
 
 func looksLikeDocumentPayload(text string) bool {

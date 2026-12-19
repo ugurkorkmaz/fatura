@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -18,7 +19,16 @@ import (
 func integrationClient(t *testing.T) *Client {
 	t.Helper()
 	ctx := context.Background()
-	client := NewTestClient(WithTimeout(45 * time.Second))
+	opts := []Option{WithTimeout(45 * time.Second)}
+	if fixtureDir := strings.TrimSpace(os.Getenv("FATURA_INTEGRATION_FIXTURES_DIR")); fixtureDir != "" {
+		if err := os.MkdirAll(fixtureDir, 0o755); err != nil {
+			t.Fatalf("create fixture directory: %v", err)
+		}
+		opts = append(opts, WithHTTPClient(&http.Client{
+			Transport: newFixtureRecorder(http.DefaultTransport, fixtureDir),
+		}))
+	}
+	client := NewTestClient(opts...)
 	username := os.Getenv("FATURA_TEST_USER")
 	password := os.Getenv("FATURA_TEST_PASS")
 	if username == "" || password == "" {
