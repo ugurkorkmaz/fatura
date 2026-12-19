@@ -1,3 +1,5 @@
+**🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
+
 # fatura — Turkish GİB e-Arşiv Portal client for Go
 
 `fatura` is a dependency-free Go client (Go 1.24+) for the Turkish GİB
