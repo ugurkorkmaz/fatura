@@ -1,0 +1,422 @@
+package fatura
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	// ProductionBaseURL is the live e-Arşiv Portal address.
+	ProductionBaseURL = "https://earsivportal.efatura.gov.tr"
+	// TestBaseURL is the test e-Arşiv Portal address.
+	TestBaseURL = "https://earsivportaltest.efatura.gov.tr"
+
+	// DefaultUserAgent is the browser-like default value used so the portal
+	// does not reject empty User-Agent requests that look automated.
+	// It can be changed with WithUserAgent.
+	DefaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+	defaultTimeout      = 30 * time.Second
+	defaultRetryCount   = 3
+	defaultRetryBackoff = 500 * time.Millisecond
+	maxResponseSize     = 64 << 20 // 64 MiB
+)
+
+// Environment determines which portal environment the client connects to.
+type Environment int
+
+const (
+	// Production is the live portal.
+	Production Environment = iota
+	// Test is the test portal.
+	Test
+)
+
+func (e Environment) String() string {
+	if e == Test {
+		return "test"
+	}
+	return "production"
+}
+
+func (e Environment) baseURL() string {
+	if e == Test {
+		return TestBaseURL
+	}
+	return ProductionBaseURL
+}
+
+// Option is one of the settings applied while creating a Client.
+type Option func(*Client)
+
+// WithHTTPClient changes the HTTP client used for requests.
+// The timeout on the Client is still applied to every request.
+func WithHTTPClient(httpClient *http.Client) Option {
+	return func(c *Client) {
+		if httpClient != nil {
+			c.httpClient = httpClient
+		}
+	}
+}
+
+// WithTimeout sets the default timeout for each request.
+// Non-positive values are ignored.
+func WithTimeout(timeout time.Duration) Option {
+	return func(c *Client) {
+		if timeout > 0 {
+			c.timeout = timeout
+		}
+	}
+}
+
+// WithRetry sets the retry policy for read-only (idempotent) requests only.
+// attempts is the total number of attempts including the first one; backoff is
+// the initial wait duration and doubles on each attempt. Mutation commands such
+// as create, delete, and sign are always sent at most once, regardless of this
+// setting.
+func WithRetry(attempts int, backoff time.Duration) Option {
+	return func(c *Client) {
+		if attempts > 0 {
+			c.retryAttempts = attempts
+		}
+		if backoff >= 0 {
+			c.retryBackoff = backoff
+		}
+	}
+}
+
+// WithEnvironment selects the portal environment.
+func WithEnvironment(env Environment) Option {
+	return func(c *Client) {
+		if c.customBaseURL == "" {
+			c.env = env
+			c.baseURL = env.baseURL()
+			return
+		}
+		c.env = env
+	}
+}
+
+// WithBaseURL completely replaces the portal address (e.g. a test server).
+func WithBaseURL(baseURL string) Option {
+	return func(c *Client) {
+		if trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/"); trimmed != "" {
+			c.baseURL = trimmed
+			c.customBaseURL = trimmed
+		}
+	}
+}
+
+// WithUserAgent sets the User-Agent value sent with requests.
+func WithUserAgent(userAgent string) Option {
+	return func(c *Client) {
+		c.userAgent = strings.TrimSpace(userAgent)
+	}
+}
+
+// Client is a GİB e-Arşiv Portal client. All its public methods take a
+// context.Context and are safe for concurrent use.
+type Client struct {
+	env           Environment
+	baseURL       string
+	customBaseURL string
+	httpClient    *http.Client
+	timeout       time.Duration
+	retryAttempts int
+	retryBackoff  time.Duration
+	userAgent     string
+
+	mu    sync.RWMutex
+	token string
+
+	createOnce sync.Once
+	createSem  chan struct{}
+}
+
+// NewClient returns a new client for the live portal.
+func NewClient(opts ...Option) *Client {
+	c := &Client{
+		env:           Production,
+		baseURL:       ProductionBaseURL,
+		httpClient:    &http.Client{},
+		timeout:       defaultTimeout,
+		retryAttempts: defaultRetryCount,
+		retryBackoff:  defaultRetryBackoff,
+		userAgent:     DefaultUserAgent,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(c)
+		}
+	}
+	c.baseURL = strings.TrimRight(c.baseURL, "/")
+	if c.httpClient == nil {
+		c.httpClient = &http.Client{}
+	}
+	if c.timeout <= 0 {
+		c.timeout = defaultTimeout
+	}
+	if c.retryAttempts < 1 {
+		c.retryAttempts = 1
+	}
+	if c.retryBackoff < 0 {
+		c.retryBackoff = 0
+	}
+	return c
+}
+
+// NewTestClient returns a new client for the test portal.
+func NewTestClient(opts ...Option) *Client {
+	all := make([]Option, 0, len(opts)+1)
+	all = append(all, WithEnvironment(Test))
+	all = append(all, opts...)
+	return NewClient(all...)
+}
+
+// Token returns the client's active session token.
+func (c *Client) Token() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.token
+}
+
+func (c *Client) setToken(token string) {
+	c.mu.Lock()
+	c.token = token
+	c.mu.Unlock()
+}
+
+func (c *Client) clearToken() {
+	c.mu.Lock()
+	c.token = ""
+	c.mu.Unlock()
+}
+
+func (c *Client) endpoint(path string) string {
+	return c.baseURL + path
+}
+
+// acquireCreateLock serializes the document creation + ETTN resolution
+// sequence on the same client. This way snapshot differences from concurrent
+// creates on the same client do not get mixed up. Concurrency across different
+// clients/processes can still result in ambiguity errors.
+func (c *Client) acquireCreateLock(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c.createOnce.Do(func() {
+		c.createSem = make(chan struct{}, 1)
+	})
+	select {
+	case c.createSem <- struct{}{}:
+		return func() { <-c.createSem }, nil
+	case <-ctx.Done():
+		return nil, &APIError{
+			Op:      "create",
+			Message: "context canceled while waiting in document creation queue",
+			Err:     ctx.Err(),
+		}
+	}
+}
+
+func sleepWithContext(ctx context.Context, delay time.Duration) error {
+	if delay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// request sends a request to any HTTP endpoint of the portal. If retryable is
+// true and only a network error or HTTP 5xx occurs, it tries up to the
+// configured number of attempts with exponential backoff; business-rule
+// errors returned by the portal with HTTP 200 are not retried.
+func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page string, retryable bool) ([]byte, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	endpoint := c.endpoint(path)
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
+	}
+	encodedForm := ""
+	if form != nil {
+		encodedForm = form.Encode()
+	}
+
+	attempts := 1
+	if retryable {
+		attempts = c.retryAttempts
+		if attempts < 1 {
+			attempts = 1
+		}
+	}
+
+	var lastErr error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, &APIError{Op: op, Command: command, PageName: page, Err: err}
+		}
+
+		var body io.Reader
+		if form != nil {
+			body = strings.NewReader(encodedForm)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, endpoint, body)
+		if err != nil {
+			return nil, &APIError{Op: op, Command: command, PageName: page, Err: redactRequestError(err)}
+		}
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		if c.userAgent != "" {
+			req.Header.Set("User-Agent", c.userAgent)
+		}
+		if referer != "" {
+			req.Header.Set("Referer", c.endpoint(referer))
+		}
+
+		resp, err := c.httpClient.Do(req)
+		if err != nil {
+			lastErr = &APIError{Op: op, Command: command, PageName: page, Err: redactRequestError(err)}
+			if attempt < attempts && ctx.Err() == nil {
+				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+					continue
+				}
+			}
+			return nil, lastErr
+		}
+
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			lastErr = &APIError{
+				Op:         op,
+				Command:    command,
+				PageName:   page,
+				StatusCode: resp.StatusCode,
+				Err:        fmt.Errorf("read response: %w", readErr),
+			}
+			if attempt < attempts && ctx.Err() == nil {
+				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+					continue
+				}
+			}
+			return nil, lastErr
+		}
+		if len(data) > maxResponseSize {
+			return nil, &APIError{
+				Op:         op,
+				Command:    command,
+				PageName:   page,
+				StatusCode: resp.StatusCode,
+				Err:        errors.New("response exceeds size limit"),
+			}
+		}
+		if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+			lastErr = httpStatusError(op, command, page, resp.StatusCode, data)
+			if resp.StatusCode >= http.StatusInternalServerError && attempt < attempts && ctx.Err() == nil {
+				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
+					continue
+				}
+			}
+			return nil, lastErr
+		}
+		return data, nil
+	}
+	return nil, lastErr
+}
+
+// redactRequestError removes the session token that may appear in URLs in
+// network errors from the error text. In particular, the download GET request
+// carries the token in the query string; if this error is logged, the token
+// could leak, so the token value in the URL is masked.
+func redactRequestError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		redactedURL := urlErr.URL
+		if parsed, parseErr := url.Parse(urlErr.URL); parseErr == nil {
+			query := parsed.Query()
+			if _, hasToken := query["token"]; hasToken {
+				query.Set("token", "***")
+				parsed.RawQuery = query.Encode()
+				redactedURL = parsed.String()
+			}
+		}
+		return &url.Error{Op: urlErr.Op, URL: redactedURL, Err: urlErr.Err}
+	}
+	text := err.Error()
+	if strings.Contains(text, "token=") {
+		// Rough but safe masking for wrapped errors other than url.Error.
+		for strings.Contains(text, "token=") {
+			start := strings.Index(text, "token=") + len("token=")
+			end := start
+			for end < len(text) && text[end] != '&' && text[end] != ' ' && text[end] != '"' && text[end] != '\'' && text[end] != ')' {
+				end++
+			}
+			text = text[:start] + "***" + text[end:]
+		}
+		return errors.New(text)
+	}
+	return err
+}
+
+func (c *Client) backoffFor(attempt int) time.Duration {
+	if c.retryBackoff <= 0 || attempt <= 0 {
+		return 0
+	}
+	delay := c.retryBackoff
+	for i := 1; i < attempt; i++ {
+		if delay > (1<<62)/2 {
+			break
+		}
+		delay *= 2
+	}
+	return delay
+}
+
+func (c *Client) postForm(ctx context.Context, path, referer, op string, form url.Values, retryable bool) ([]byte, error) {
+	return c.request(ctx, http.MethodPost, path, nil, form, referer, "application/json", op, "", "", retryable)
+}
+
+var callIDFallback atomic.Uint64
+
+func newCallID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		n := uint64(time.Now().UnixNano()) ^ callIDFallback.Add(0x9e3779b97f4a7c15)
+		binary.BigEndian.PutUint64(b[:8], n)
+		binary.BigEndian.PutUint64(b[8:], n^0xa0761d6478bd642f)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40 // version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
