@@ -168,7 +168,9 @@ Available options:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Selects the environment (`NewClient`; `NewTestClient` already selects test). |
 | `WithTimeout(d time.Duration)` | Per-request timeout. |
-| `WithRetry(attempts int, backoff time.Duration)` | Retry attempts and initial backoff for read-only requests only (default: 3 attempts, 500 ms, doubling each time). |
+| `WithRetry(attempts int, backoff time.Duration)` | Retry attempts and initial backoff for read-only requests only on network errors/HTTP 5xx (default: 3 attempts, 500 ms, doubling each time). |
+| `WithBusyRetry(attempts int, backoff time.Duration)` | Optional retry policy for read-only requests on portal density errors (`ErrPortalBusy`, default: 1 attempt / disabled). Mutations are never retried. |
+| `WithLogger(Logger)` | Optional structured logger for safe request/retry metadata; tokens, credentials, bodies, and payloads are never logged. |
 | `WithHTTPClient(*http.Client)` | Supplies a custom HTTP client (proxy, TLS, transport). |
 | `WithBaseURL(string)` | Replaces the portal base URL; useful for test servers and `httptest`. |
 | `WithUserAgent(string)` | Request `User-Agent` (default: browser-like `DefaultUserAgent`). |
@@ -186,8 +188,10 @@ network method takes `context.Context` as its first argument.
   sent at most once, regardless of the retry setting, to avoid duplicate legal
   documents.
 - Portal business errors returned with HTTP 200 (for example density error
-  `Hata kodu: 4`) are not retried automatically; they are classified with
+  `Hata kodu: 4`) are not retried by default; they are classified with
   `errors.Is(err, fatura.ErrPortalBusy)` and the caller decides when to retry.
+  Read-only commands can opt into retrying this error with `WithBusyRetry`;
+  mutations ignore that setting and are always sent at most once.
 - Explicit session-timeout texts return `ErrSessionExpired` and clear the local
   token. The ambiguous `"Bu işlem için yetkiniz yok"` message is verified with a
   harmless `getUserMenu` probe: a healthy token preserves the original
@@ -213,17 +217,17 @@ defer func() { _ = client.Logout(ctx) }()
   used accidentally.
 - `Logout` clears the local token even if the remote logout fails.
 
-To allocate a test portal user:
+To allocate and log in with a test portal user:
 
 ```go
 client := fatura.NewTestClient()
-username, password, err := client.GetTestCredentials(ctx)
+username, password, err := client.LoginWithTestUser(ctx)
 if err != nil {
     log.Fatal(err)
 }
-if err := client.Login(ctx, username, password); err != nil {
-    log.Fatal(err)
-}
+// Optional lower-level flow:
+// username, password, err := client.GetTestCredentials(ctx)
+// err = client.Login(ctx, username, password)
 ```
 
 `GetTestCredentials` works only in the test environment; in production it
@@ -615,6 +619,18 @@ pdfBytes, err := client.DownloadDocument(
     ctx, smmEttn, fatura.ApprovalApproved, document.SelfEmployedReceipt,
 )
 ```
+
+To build the same download URL without making a network request (for a
+browser or external downloader):
+
+```go
+downloadURL, err := client.GetDownloadURL(
+    ettn, fatura.ApprovalApproved, document.Invoice,
+)
+```
+
+> Security warning: the returned URL contains the active session token in its
+> query string. Do not log or share it.
 
 Important details:
 
@@ -1120,6 +1136,24 @@ fmt.Println(string(data))
   document bodies and not scanned.
 - The library does not contain unverified command or page names.
 
+## Observability and logging
+
+Use `WithLogger` to receive safe structured events for HTTP attempts, retries,
+and portal-busy retries:
+
+```go
+client := fatura.NewClient(fatura.WithLogger(fatura.LoggerFunc(func(entry fatura.LogEntry) {
+    log.Printf("level=%s event=%s op=%s attempt=%d status=%d duration=%s callid=%s err=%s",
+        entry.Level, entry.Event, entry.Op, entry.Attempt, entry.StatusCode,
+        entry.Duration, entry.CallID, entry.Error)
+})))
+```
+
+Log entries contain method, path (without query), command/page, attempt number,
+status code, duration, correlation ID when available, and a redacted error.
+Credentials, session tokens, request bodies, and document payloads are never
+included.
+
 ## Error handling
 
 Portal errors can arrive with HTTP 200. The library returns `*fatura.APIError`:
@@ -1130,6 +1164,7 @@ if errors.As(err, &apiErr) {
     fmt.Println("command:", apiErr.Command)
     fmt.Println("page:", apiErr.PageName)
     fmt.Println("call id:", apiErr.CallID)
+    fmt.Println("attempts:", apiErr.Attempts)
     fmt.Println("code:", apiErr.Code)          // e.g. "2-1173"
     fmt.Println("message:", apiErr.Message)
     fmt.Println("portal messages:", apiErr.Messages)
@@ -1144,6 +1179,8 @@ if errors.As(err, &apiErr) {
   `ErrAmbiguousResult` when a created document's ETTN cannot be resolved
   uniquely, and `ErrPortalBusy` for the portal density/rate-limit response
   (`Hata kodu: 4`, `Kind == "portal-busy"`).
+- `APIError.Attempts` reports how many attempts were made for the failing
+  request (1 when not retried).
 - Network errors, timeouts, and unexpected HTTP statuses are wrapped in
   `*fatura.APIError` (`Err` holds the cause).
 - Validation failures return `*entity.ValidationError` with all issues in

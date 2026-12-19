@@ -32,9 +32,44 @@ func (c *Client) Dispatch(ctx context.Context, cmd, pageName string, payload any
 }
 
 func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (json.RawMessage, error) {
-	data, err := c.runCommandOnce(ctx, cmd, payload)
+	attempts := 1
+	if retryableCommands[cmd.Name] && c.busyRetryAttempts > 1 {
+		attempts = c.busyRetryAttempts
+	}
+	var err error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		var data json.RawMessage
+		data, err = c.runCommandOnce(ctx, cmd, payload)
+		if err == nil {
+			return data, nil
+		}
+		var busyErr *APIError
+		if errors.Is(err, ErrPortalBusy) && errors.As(err, &busyErr) {
+			if busyErr.Attempts < attempt {
+				busyErr.Attempts = attempt
+			}
+			if attempt < attempts {
+				delay := c.busyBackoffFor(attempt)
+				if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
+					c.log(LogEntry{
+						Level:    "warn",
+						Event:    "busy_retry",
+						Op:       cmd.Name,
+						Command:  cmd.Name,
+						PageName: cmd.Page,
+						CallID:   busyErr.CallID,
+						Attempt:  attempt + 1,
+						Duration: delay,
+						Error:    busyErr.Error(),
+					})
+					continue
+				}
+			}
+		}
+		break
+	}
 	if err == nil {
-		return data, nil
+		return nil, nil
 	}
 	if cmd.Name == cmdGetUserMenu.Name {
 		return nil, err
@@ -100,7 +135,7 @@ func (c *Client) runCommandOnce(ctx context.Context, cmd gibCommand, payload any
 	form.Set("pageName", cmd.Page)
 	form.Set("jp", jp)
 
-	body, err := c.request(ctx, "POST", pathDispatch, nil, form, "", "application/json", cmd.Name, cmd.Name, cmd.Page, retryableCommands[cmd.Name])
+	body, err := c.request(ctx, "POST", pathDispatch, nil, form, "", "application/json", cmd.Name, cmd.Name, cmd.Page, callID, retryableCommands[cmd.Name])
 	if err != nil {
 		return nil, withCallID(err, callID)
 	}
@@ -133,8 +168,13 @@ func withCallID(err error, callID string) error {
 		return err
 	}
 	var apiErr *APIError
-	if errors.As(err, &apiErr) && apiErr.CallID == "" {
-		apiErr.CallID = callID
+	if errors.As(err, &apiErr) {
+		if apiErr.CallID == "" {
+			apiErr.CallID = callID
+		}
+		if apiErr.Attempts == 0 {
+			apiErr.Attempts = 1
+		}
 	}
 	return err
 }

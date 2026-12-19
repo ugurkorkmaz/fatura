@@ -53,6 +53,21 @@ func (c *Client) Login(ctx context.Context, username, password string) error {
 	return nil
 }
 
+// LoginWithTestUser allocates a test portal user via kullaniciOner and logs in
+// with it. It is available only in the test environment; production returns an
+// error without making a network request. The returned credentials are the
+// allocated username and the test portal's conventional password "1".
+func (c *Client) LoginWithTestUser(ctx context.Context) (username, password string, err error) {
+	username, password, err = c.GetTestCredentials(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if err := c.Login(ctx, username, password); err != nil {
+		return username, password, err
+	}
+	return username, password, nil
+}
+
 // Logout terminates the session in the portal and clears the local token.
 func (c *Client) Logout(ctx context.Context) error {
 	token := c.Token()
@@ -135,6 +150,7 @@ func envErrorPlain(op string, env *apiEnvelope, body []byte) *APIError {
 	}
 	return applyPortalErrorClass(&APIError{
 		Op:       op,
+		Attempts: 1,
 		Code:     firstNonEmpty(parsePortalErrorCode(text), env.errorCode()),
 		Message:  text,
 		Messages: messages,
