@@ -153,3 +153,160 @@ func TestIsValidUUID(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateProducerReceiptSendsUUIDAndPayload(t *testing.T) {
+	var calls int
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		calls++
+		if rec.Form.Get("cmd") != "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR" {
+			return dispatchError("unexpected cmd")
+		}
+		return dispatchOK("Müstahsil Makbuzunuz başarıyla oluşturulmuştur")
+	})
+	client := NewClient(WithBaseURL(portal.URL), WithRetry(5, time.Millisecond))
+	client.setToken("tok")
+
+	receipt := minimalProducer()
+	receipt.Ettn = "22222222-3333-4444-8555-666666666666"
+	receipt.DocumentNumber = "MM202600000001"
+	receipt.Note = "updated producer note"
+	if err := client.UpdateProducerReceipt(context.Background(), receipt); err != nil {
+		t.Fatalf("UpdateProducerReceipt: %v", err)
+	}
+	if calls != 1 || portal.count() != 1 {
+		t.Fatalf("calls=%d count=%d, want 1", calls, portal.count())
+	}
+	cmd, page, jp := dispatchForm(t, portal.last())
+	assertEqual(t, "producer update cmd", cmd, "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR")
+	assertEqual(t, "producer update page", page, "RG_MUSTAHSIL")
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(jp), &payload); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "producer uuid", payload["uuid"], receipt.Ettn)
+	assertEqual(t, "producer belgeNumarasi", payload["belgeNumarasi"], receipt.DocumentNumber)
+	assertEqual(t, "producer not", payload["not"], "updated producer note")
+	if _, ok := payload["faturaUuid"]; ok {
+		t.Errorf("producer payload must not contain faturaUuid")
+	}
+	if _, ok := payload["ettn"]; ok {
+		t.Errorf("producer payload must not contain ettn")
+	}
+	assertEqual(t, "producer payable", payload["odenecekTutar"], "1176.00")
+}
+
+func TestUpdateSelfEmployedReceiptSendsETTNAndPayload(t *testing.T) {
+	var calls int
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		calls++
+		if rec.Form.Get("cmd") != "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR" {
+			return dispatchError("unexpected cmd")
+		}
+		return dispatchOK("Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur")
+	})
+	client := NewClient(WithBaseURL(portal.URL), WithRetry(5, time.Millisecond))
+	client.setToken("tok")
+
+	receipt := minimalSMM()
+	receipt.Ettn = "33333333-4444-4555-8666-777777777777"
+	receipt.DocumentNumber = "SMM202600000001"
+	receipt.Description = "Updated description"
+	if err := client.UpdateDraft(context.Background(), receipt); err != nil {
+		t.Fatalf("UpdateDraft SMM: %v", err)
+	}
+	if calls != 1 || portal.count() != 1 {
+		t.Fatalf("calls=%d count=%d, want 1", calls, portal.count())
+	}
+	cmd, page, jp := dispatchForm(t, portal.last())
+	assertEqual(t, "smm update cmd", cmd, "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR")
+	assertEqual(t, "smm update page", page, "RG_SERBEST")
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(jp), &payload); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "smm ettn", payload["ettn"], receipt.Ettn)
+	assertEqual(t, "smm belgeNumarasi", payload["belgeNumarasi"], receipt.DocumentNumber)
+	assertEqual(t, "smm aciklama", payload["aciklama"], "Updated description")
+	if _, ok := payload["uuid"]; ok {
+		t.Errorf("smm payload must not contain uuid")
+	}
+	if _, ok := payload["faturaUuid"]; ok {
+		t.Errorf("smm payload must not contain faturaUuid")
+	}
+	assertEqual(t, "smm net", payload["netAlinanToplam"], "9000.00")
+
+	// Value types are accepted too.
+	valueClient := NewClient(WithBaseURL(portal.URL))
+	valueClient.setToken("tok")
+	if err := valueClient.UpdateDraft(context.Background(), *receipt); err != nil {
+		t.Fatalf("UpdateDraft SMM value: %v", err)
+	}
+	if calls != 2 {
+		t.Errorf("calls = %d, want 2", calls)
+	}
+}
+
+func TestUpdateReceiptValidationAndCreateRejection(t *testing.T) {
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		t.Errorf("network must not be called on validation errors")
+		return dispatchOK("")
+	})
+	client := NewClient(WithBaseURL(portal.URL))
+	client.setToken("tok")
+
+	producer := minimalProducer()
+	err := client.UpdateProducerReceipt(context.Background(), producer)
+	var verr *entity.ValidationError
+	if !errors.As(err, &verr) || len(verr.Issues) != 2 {
+		t.Fatalf("producer missing ids error = %v", err)
+	}
+	smm := minimalSMM()
+	err = client.UpdateSelfEmployedReceipt(context.Background(), smm)
+	if !errors.As(err, &verr) || len(verr.Issues) != 2 {
+		t.Fatalf("smm missing ids error = %v", err)
+	}
+
+	producer.Ettn = "bad-uuid"
+	producer.DocumentNumber = "MM1"
+	err = client.UpdateProducerReceipt(context.Background(), producer)
+	if !errors.As(err, &verr) || len(verr.Issues) != 1 || verr.Issues[0].Path != "ettn" {
+		t.Fatalf("producer invalid uuid error = %v", err)
+	}
+	smm.Ettn = "bad-uuid"
+	smm.DocumentNumber = "SMM1"
+	err = client.UpdateSelfEmployedReceipt(context.Background(), smm)
+	if !errors.As(err, &verr) || len(verr.Issues) != 1 || verr.Issues[0].Path != "ettn" {
+		t.Fatalf("smm invalid uuid error = %v", err)
+	}
+
+	// A payload validation error is returned before any request.
+	badPayload := minimalProducer()
+	badPayload.Ettn = "22222222-3333-4444-8555-666666666666"
+	badPayload.DocumentNumber = "MM1"
+	badPayload.Producer.TaxOrIdentityNumber = "123"
+	if err := client.UpdateProducerReceipt(context.Background(), badPayload); err == nil {
+		t.Fatal("expected payload validation error")
+	}
+	if portal.count() != 0 {
+		t.Fatalf("validation errors hit network %d times", portal.count())
+	}
+
+	// CreateDraft rejects models carrying an ETTN for all three types.
+	makeProducer := minimalProducer()
+	makeProducer.Ettn = "22222222-3333-4444-8555-666666666666"
+	if _, err := client.CreateProducerReceipt(context.Background(), makeProducer); !errors.As(err, &verr) || verr.Issues[0].Path != "ettn" {
+		t.Errorf("CreateProducerReceipt with Ettn error = %v", err)
+	}
+	makeSMM := minimalSMM()
+	makeSMM.Ettn = "33333333-4444-4555-8666-777777777777"
+	if _, err := client.CreateSelfEmployedReceipt(context.Background(), makeSMM); !errors.As(err, &verr) || verr.Issues[0].Path != "ettn" {
+		t.Errorf("CreateSelfEmployedReceipt with Ettn error = %v", err)
+	}
+
+	if err := client.UpdateDraft(context.Background(), (*entity.ProducerReceipt)(nil)); err == nil {
+		t.Error("nil producer receipt should fail")
+	}
+	if err := client.UpdateDraft(context.Background(), (*entity.SelfEmployedReceipt)(nil)); err == nil {
+		t.Error("nil SMM should fail")
+	}
+}

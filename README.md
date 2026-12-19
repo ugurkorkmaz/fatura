@@ -1,7 +1,7 @@
 **🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-89.2%25-brightgreen)](#testing-and-contributing)
+[![Coverage](https://img.shields.io/badge/coverage-90.3%25-brightgreen)](#testing-and-contributing)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -37,7 +37,7 @@ easy to read, easy to test, and honest about what the portal can and cannot do.
 | Log in to the test or production portal | `Login`, `LoginWithTestUser`, `Logout` |
 | Resume a session with an existing token | `WithToken`, `SetToken`, `Token` |
 | Create invoice, producer receipt, or self-employed receipt drafts | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
-| Update an existing draft invoice | `UpdateInvoice`, `UpdateDraft` |
+| Update existing draft invoices or receipts | `UpdateInvoice`, `UpdateProducerReceipt`, `UpdateSelfEmployedReceipt`, `UpdateDraft` |
 | Get the ETTN assigned by the portal | Creation methods return `*entity.CreatedDocument` after resolving the ETTN automatically |
 | Calculate and validate documents without touching the network | `Validate`, `ComputeTotals`, `PortalPayload` |
 | List drafts and generated documents | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
@@ -719,6 +719,11 @@ if err := client.UpdateInvoice(ctx, invoice); err != nil {
     log.Fatal(err)
 }
 ```
+
+The same in-place update works for producer receipts with
+`UpdateProducerReceipt` (the identifier is sent as `uuid`) and for
+self-employed receipts with `UpdateSelfEmployedReceipt` (the identifier is
+sent as `ettn`). Both require `Ettn` and `DocumentNumber` on the receipt.
 
 ### Listing invoices
 
@@ -1578,6 +1583,23 @@ portal. Detailed live verification notes and a write-test runbook are kept in
   them when the portal recovers and record the result before relying on write
   flows in production.
 
+### Production checklist
+
+Before using the library for real invoices, check these boxes:
+
+- Keep creation serialized to one worker per portal account. ETTN resolution
+  compares draft snapshots, so parallel creators can collide.
+- Prefer `WithToken` / `SetToken` over spreading the account password across
+  processes.
+- Use context timeouts and configure `WithLogger`; never log raw downloads or
+  tokens.
+- Treat `ErrPortalBusy` as a signal to wait; mutations are never auto-retried.
+- On `ErrAmbiguousResult`, inspect `Candidates` or call `ListDrafts` before
+  creating the document again.
+- Reconcile drafts and approval statuses with the portal periodically.
+- Run live tests locally only (`FATURA_INTEGRATION_WRITE=1`); CI/CD never runs
+  them.
+
 ## Testing and contributing
 
 We like tests. They are how we sleep well at night.
@@ -1599,6 +1621,7 @@ Fuzz tests (the seed corpus runs as part of normal tests):
 go test -fuzz=FuzzPortalFieldHelpers ./entity -fuzztime=10s
 go test -fuzz=FuzzMoneyHelpers ./entity -fuzztime=10s
 go test -fuzz=FuzzInvoiceDetailDecode ./entity -fuzztime=10s
+go test -fuzz=FuzzInvoiceSpecialPayload ./entity -fuzztime=10s
 go test -fuzz=FuzzMarshalJP . -fuzztime=10s
 ```
 

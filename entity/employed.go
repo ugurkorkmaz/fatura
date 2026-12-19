@@ -20,6 +20,10 @@ type SelfEmployedPayer struct {
 // SelfEmployedReceipt is the self-employed receipt input to be sent to the
 // EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR command.
 type SelfEmployedReceipt struct {
+	// Ettn is empty for new drafts. For UpdateSelfEmployedReceipt/UpdateDraft,
+	// set it to the ETTN of the existing draft together with DocumentNumber;
+	// the portal updates that draft in place. It is never sent by CreateDraft.
+	Ettn           string
 	DocumentNumber string
 	Date           string
 	Time           string

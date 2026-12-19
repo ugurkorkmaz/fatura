@@ -208,6 +208,19 @@ func TestIntegrationCreateProducerReceiptLifecycle(t *testing.T) {
 	if detail.Totals.PayableAmount != 955 {
 		t.Errorf("payable amount = %v, want 955", detail.Totals.PayableAmount)
 	}
+	receipt.Ettn = created.Ettn
+	receipt.DocumentNumber = created.DocumentNumber
+	receipt.Note = "E2E güncellenmiş müstahsil notu"
+	if err := client.UpdateProducerReceipt(ctx, receipt); err != nil {
+		t.Fatalf("UpdateProducerReceipt: %v", err)
+	}
+	updated, err := client.GetProducerReceipt(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetProducerReceipt after update: %v", err)
+	}
+	if !strings.Contains(updated.Note, "E2E güncellenmiş müstahsil notu") {
+		t.Errorf("updated producer note = %q", updated.Note)
+	}
 	zipBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.ProducerReceipt)
 	if err != nil {
 		t.Fatalf("DownloadDocument(ProducerReceipt): %v", err)
@@ -248,6 +261,19 @@ func TestIntegrationCreateSelfEmployedReceiptLifecycle(t *testing.T) {
 	}
 	if detail.Totals.NetReceived != 900 {
 		t.Errorf("net received = %v, want 900", detail.Totals.NetReceived)
+	}
+	receipt.Ettn = created.Ettn
+	receipt.DocumentNumber = created.DocumentNumber
+	receipt.Description = "E2E güncellenmiş serbest meslek makbuzu"
+	if err := client.UpdateSelfEmployedReceipt(ctx, receipt); err != nil {
+		t.Fatalf("UpdateSelfEmployedReceipt: %v", err)
+	}
+	updated, err := client.GetSelfEmployedReceipt(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetSelfEmployedReceipt after update: %v", err)
+	}
+	if !strings.Contains(updated.Description, "E2E güncellenmiş serbest meslek makbuzu") {
+		t.Errorf("updated SMM description = %q", updated.Description)
 	}
 	pdfBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.SelfEmployedReceipt)
 	if err != nil {
