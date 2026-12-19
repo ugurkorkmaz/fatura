@@ -230,7 +230,7 @@ func (e *apiEnvelope) messages() []Message {
 		if m.Text == "" && m.Type == "" {
 			continue
 		}
-		out = append(out, Message{Type: m.Type, Text: m.Text})
+		out = append(out, Message(m))
 	}
 	return out
 }

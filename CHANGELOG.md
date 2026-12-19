@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.3.1] - 2026-12-19
+
+### Added
+
+- Fuzz tests for portal field, money, detail decode, `marshalJP`, envelope
+  decode, and string response parsing.
+- Package examples for invoice, producer receipt, and self-employed receipt
+  calculations.
+- `SECURITY.md`, issue templates, and pull request template.
+- Release workflow for `v*` tags with CHANGELOG verification.
+
+### Changed
+
+- CI now runs a Go 1.24.x/stable matrix with race coverage (70% threshold),
+  staticcheck, and govulncheck.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added
