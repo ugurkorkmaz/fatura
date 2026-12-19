@@ -249,6 +249,7 @@ noktalar şunlar:
 | `WithBaseURL(url)` | Portalın temel URL'sini değiştirir; testler ve `httptest` için harikadır. |
 | `WithUserAgent(ua)` | `User-Agent` başlığını değiştirir. Varsayılan: tarayıcı benzeri `DefaultUserAgent`. |
 | `WithToken(token)` | İstemciyi var olan bir oturum belirteciyle başlatır (boşluklar kırpılır); yeniden giriş yapmadan oturumu sürdürmek için kullanışlıdır. |
+| `WithTokenRefresher(refresher)` | Doğrulanan oturum süresi dolumundan sonra `refresher(ctx)` fonksiyonunu bir kez çağırır, yeni belirteci saklar ve salt okunur komutları bir kez yeniden dener. Değişiklik işlemleri yine `ErrSessionExpired` döndürür ve yeniden denenmez. |
 
 İstemci eşzamanlı kullanıma güvenlidir. Her ağ yöntemi ilk argüman olarak
 `context.Context` alır; böylece istekleri iptal edebilir veya tüm bir işlemin
@@ -355,6 +356,23 @@ zararsız bir `getUserMenu` isteği yapar:
   edilir, temizlenir ve hata `ErrSessionExpired` ile eşleşir.
 - Sorgu ilgisiz bir nedenle başarısız olursa (ağ, geçici kesinti), canlı
   belirteciniz güvende tutulur.
+
+Kimlik doğrulamayı başka bir bileşen yönetiyorsa `WithTokenRefresher` ile bir
+`TokenRefresher` kaydedin. Doğrulanan süre dolumundan sonra istemci bu
+fonksiyonu zaman aşımlı bir context ile bir kez çağırır ve dönen belirteci
+saklar. Salt okunur komutlar yeni belirteçle bir kez yeniden denenir;
+değişiklik işlemleri otomatik olarak yeniden denenmez ve yine
+`ErrSessionExpired` döndürür, ancak yeni belirteç sonraki açık çağrınız için
+hazır olur.
+
+```go
+client := fatura.NewClient(
+    fatura.WithToken(tokenFromStore),
+    fatura.WithTokenRefresher(func(ctx context.Context) (string, error) {
+        return authService.RefreshPortalToken(ctx)
+    }),
+)
+```
 
 ### Belirtecinizi güvende tutmak
 
@@ -1449,10 +1467,12 @@ if err := client.SignDraftsWithHSM(ctx, docs); err != nil {
 ## Kaçış kapısı: Dispatch
 
 Henüz bir kütüphane yardımcısı olmayan bir portal komutu ve sayfa adı
-biliyorsanız `Dispatch` onu doğrudan gönderir:
+biliyorsanız `Dispatch` onu doğrudan gönderir. Doğrulanmış yerleşik
+tanımlayıcılar `Command...` ve `Page...` sabitleri olarak dışa açıktır; tahmin
+etmenize gerek yoktur:
 
 ```go
-data, err := client.Dispatch(ctx, "COMMAND_NAME", "PAGE_NAME", map[string]any{
+data, err := client.Dispatch(ctx, fatura.CommandInvoiceGet, fatura.PageInvoiceForm, map[string]any{
     "ettn": ettn,
 })
 if err != nil {

@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.9.0] - 2026-12-19
+
+### Added
+
+- Exported portal page constants (`PageInvoiceForm`, `PageUser`, ...) and
+  command constants (`CommandInvoiceCreate`, `CommandInvoiceGet`, ...) for
+  advanced `Dispatch` calls without guessing identifiers.
+- `TokenRefresher` and `WithTokenRefresher` for automatic session recovery:
+  after a confirmed expiry the refresher is called once, read-only commands are
+  retried once with the new token, and mutations store the refreshed token but
+  are never retried automatically.
+- Godoc examples for `Dispatch` constants, `WithTokenRefresher`, and
+  `InvoiceDetail.ToInvoice`.
+
+### Changed
+
+- README files document token refreshers, exported command/page constants, and
+  the updated `Dispatch` example.
+
 ## [1.8.0] - 2026-12-19
 
 ### Added

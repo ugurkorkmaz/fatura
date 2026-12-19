@@ -32,24 +32,37 @@ func (c *Client) Dispatch(ctx context.Context, cmd, pageName string, payload any
 }
 
 func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (json.RawMessage, error) {
-	attempts := 1
+	maxAttempts := 1
 	if retryableCommands[cmd.Name] && c.busyRetryAttempts > 1 {
-		attempts = c.busyRetryAttempts
+		maxAttempts = c.busyRetryAttempts
 	}
-	var err error
-	for attempt := 1; attempt <= attempts; attempt++ {
-		var data json.RawMessage
-		data, err = c.runCommandOnce(ctx, cmd, payload)
+	busyAttempt := 1
+	refreshed := false
+	for {
+		data, err := c.executeCommand(ctx, cmd, payload)
 		if err == nil {
 			return data, nil
 		}
+		if errors.Is(err, ErrSessionExpired) && c.tokenRefresher != nil && !refreshed {
+			refreshed = true
+			refreshErr := c.refreshToken(ctx)
+			if refreshErr == nil {
+				if retryableCommands[cmd.Name] {
+					continue
+				}
+				// Mutations are never retried automatically; the refreshed
+				// token is stored for the caller's next explicit attempt.
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w; token refresh failed: %w", err, refreshErr)
+		}
 		var busyErr *APIError
 		if errors.Is(err, ErrPortalBusy) && errors.As(err, &busyErr) {
-			if busyErr.Attempts < attempt {
-				busyErr.Attempts = attempt
+			if busyErr.Attempts < busyAttempt {
+				busyErr.Attempts = busyAttempt
 			}
-			if attempt < attempts {
-				delay := c.busyBackoffFor(attempt)
+			if busyAttempt < maxAttempts {
+				delay := c.busyBackoffFor(busyAttempt)
 				if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
 					c.log(LogEntry{
 						Level:    "warn",
@@ -58,21 +71,26 @@ func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (j
 						Command:  cmd.Name,
 						PageName: cmd.Page,
 						CallID:   busyErr.CallID,
-						Attempt:  attempt + 1,
+						Attempt:  busyAttempt + 1,
 						Duration: delay,
 						Error:    busyErr.Error(),
 					})
+					busyAttempt++
 					continue
 				}
 			}
 		}
-		break
-	}
-	if err == nil {
-		return nil, nil
-	}
-	if cmd.Name == cmdGetUserMenu.Name {
 		return nil, err
+	}
+}
+
+// executeCommand runs one command attempt and resolves the portal's ambiguous
+// permission-denied response into ErrSessionExpired when the token probe
+// confirms expiry.
+func (c *Client) executeCommand(ctx context.Context, cmd gibCommand, payload any) (json.RawMessage, error) {
+	data, err := c.runCommandOnce(ctx, cmd, payload)
+	if err == nil || cmd.Name == cmdGetUserMenu.Name {
+		return data, err
 	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && containsPermissionDenied(apiErr.Message) {

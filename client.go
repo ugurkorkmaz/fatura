@@ -164,18 +164,39 @@ func WithToken(token string) Option {
 	}
 }
 
+// TokenRefresher obtains a fresh portal session token after the portal has
+// confirmed that the current session expired. Returning an error (or an empty
+// token) leaves the client logged out and surfaces the failure together with
+// ErrSessionExpired. Implementations must be safe for concurrent use.
+type TokenRefresher func(ctx context.Context) (string, error)
+
+// WithTokenRefresher configures automatic token recovery. When the portal
+// confirms that the session expired, the client calls refresher once with a
+// timeout-bounded context and stores the returned token. Read-only commands
+// are then retried once with the new token; mutation commands are never
+// retried automatically, but the new token is stored for the caller's next
+// explicit attempt.
+func WithTokenRefresher(refresher TokenRefresher) Option {
+	return func(c *Client) {
+		if refresher != nil {
+			c.tokenRefresher = refresher
+		}
+	}
+}
+
 // Client is a GİB e-Arşiv Portal client. All its public methods take a
 // context.Context and are safe for concurrent use.
 type Client struct {
-	env           Environment
-	baseURL       string
-	customBaseURL string
-	httpClient    *http.Client
-	timeout       time.Duration
-	retryAttempts int
-	retryBackoff  time.Duration
-	userAgent     string
-	logger        Logger
+	env            Environment
+	baseURL        string
+	customBaseURL  string
+	httpClient     *http.Client
+	timeout        time.Duration
+	retryAttempts  int
+	retryBackoff   time.Duration
+	userAgent      string
+	logger         Logger
+	tokenRefresher TokenRefresher
 
 	busyRetryAttempts int
 	busyRetryBackoff  time.Duration
@@ -267,6 +288,31 @@ func (c *Client) clearToken() {
 	c.mu.Lock()
 	c.token = ""
 	c.mu.Unlock()
+}
+
+func (c *Client) refreshToken(ctx context.Context) error {
+	if c.tokenRefresher == nil {
+		return errors.New("fatura: token refresher is not configured")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timeout := c.timeout
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	refreshCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	token, err := c.tokenRefresher(refreshCtx)
+	if err != nil {
+		return classifyRequestError(refreshCtx, err)
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return errors.New("fatura: token refresher returned an empty token")
+	}
+	c.setToken(token)
+	return nil
 }
 
 func (c *Client) endpoint(path string) string {
