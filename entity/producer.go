@@ -82,6 +82,9 @@ func (p *ProducerReceipt) Validate() error {
 		if strings.TrimSpace(item.Name) == "" {
 			add(at("name"), "Kalem adı boş olamaz.")
 		}
+		if strings.TrimSpace(item.Unit) == "" {
+			add(at("unit"), "Birim kodu boş olamaz.")
+		}
 		if !isFinite(item.Quantity) || item.Quantity <= 0 {
 			add(at("quantity"), "Miktar pozitif bir sayı olmalı.")
 		}

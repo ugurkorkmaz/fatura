@@ -20,7 +20,7 @@ func (c Type) String() string {
 		"ZAR", "OMR", "KHR", "MVR", "RON", "IDR", "RUB", "RWF", "SAR", "XDR", "SCR",
 		"XAG", "SGD", "SKK", "SBD", "SOS", "LKR", "KGS", "TJS", "SHP", "SDD", "SRG",
 		"SEK", "CHF", "SYP", "BDT", "WST", "TZS", "KZT", "SIT", "TTD", "MNT", "TND",
-		"TRY", "UGX", "USD", "UZS", "VUV", "KRW", "YER", "JPY", "CNY", "ZWD", "PLN",
+		"TRY", "UGX", "USD", "UZS", "VUV", "KRW", "YER", "JPY", "CNY", "ZWD", "PLN", "AZN",
 	}, int(c-enum.HeadEnumCurrency))
 }
 
@@ -44,7 +44,7 @@ func (c Type) Alias() string {
 		"Mauritius Rupee", "Metical", "Mexican Peso", "Moldovan Leu", "Morrocan Dirham", "Naira",
 		"Nakfa", "Namibia Dollar", "Nepalese Rupee", "Netherlands Antillian Guilder", "New Dinar",
 		"New Israeli Sheqel", "New Taiwan Dollar", "New Zealand Dollar", "North Korean Won",
-		"Norwegian Krone", "Ngultrum", "Nuevo Sol", "Ouguiya", "Pa&apos;anga", "Pakistan Rupee",
+		"Norwegian Krone", "Ngultrum", "Nuevo Sol", "Ouguiya", "Pa'anga", "Pakistan Rupee",
 		"Palladium", "Pataca", "Peso Uruguayo", "Philippine Peso", "Platinum", "Pound Sterling",
 		"Pula", "Qatari Rial", "Quetzal", "Rand", "Rial Omani", "Riel", "Rufiyaa", "Rumen Leyi", "Rupiah",
 		"Russian Ruble", "Rwanda Franc", "Saudi Riyal", "SDR", "Seychelles Rupee", "Silver", "Singapore Dollar",
@@ -52,7 +52,7 @@ func (c Type) Alias() string {
 		"St. Helena Pound", "Sudanese Dinar", "Suriname Guilder", "Swedish Krona", "Swiss Franc", "Syrian Pound",
 		"Taka", "Tala", "Tanzanian Shilling", "Tenge", "Tolar", "Trinidad and Tobago Dollar", "Tugrik",
 		"Tunisian Dinar", "Turkish Lira", "Uganda Shilling", "American Dollar", "Uzbekistan Sum", "Vatu",
-		"Won", "Yemeni Rial", "Yen", "Yuan Renminbi", "Zimbabwe Dollar", "Zloty",
+		"Won", "Yemeni Rial", "Yen", "Yuan Renminbi", "Zimbabwe Dollar", "Zloty", "Azerbaijanian Manat",
 	}, int(c-enum.HeadEnumCurrency))
 }
 
@@ -222,4 +222,5 @@ const (
 	CNY
 	ZWD
 	PLN
+	AZN
 )

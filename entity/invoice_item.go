@@ -35,6 +35,9 @@ func computeLineItem(item InvoiceItem, index int) (ComputedInvoiceItem, error) {
 	if strings.TrimSpace(item.Name) == "" {
 		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("name"), "Kalem adı boş olamaz.")
 	}
+	if strings.TrimSpace(item.Unit) == "" {
+		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("unit"), "Birim kodu boş olamaz.")
+	}
 	if !isFinite(item.Quantity) || item.Quantity <= 0 {
 		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("quantity"), "Miktar pozitif bir sayı olmalı.")
 	}

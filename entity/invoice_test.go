@@ -218,7 +218,7 @@ func TestInvoiceValidationCollectsAllIssues(t *testing.T) {
 	}
 	want := []string{
 		"buyer.taxOrIdentityNumber", "buyer", "lineItems.0.name",
-		"lineItems.0.quantity", "lineItems.0.unitPrice", "lineItems.0.vatRate",
+		"lineItems.0.unit", "lineItems.0.quantity", "lineItems.0.unitPrice", "lineItems.0.vatRate",
 		"lineItems.0.discountRate", "lineItems.0.additionalTaxRate",
 		"specialBase.rate", "specialBase.amount", "specialBase.taxAmount",
 		"currencyRate",

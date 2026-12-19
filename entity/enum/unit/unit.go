@@ -62,8 +62,8 @@ var (
 	unitTypeToString = [...]string{
 		"DAY", "MON", "ANN", "HUR", "D61", "D62", "C62", "PA", "BX", "MGM", "GRM", "KGM",
 		"LTR", "TNE", "NT", "GT", "MMT", "CMT", "MTR", "KTM", "MLT", "MMQ", "CMK", "CMQ",
-		"MTK", "MTQ", "KJO", "CLT", "Ct", "KWH", "MWH", "CCT", "D30", "D40", "LPA", "B32",
-		"NCL", "Pr", "R9", "SET", "T3", "Q37", "Q39", "J39", "G52", "DZN", "DMK", "DMT",
+		"MTK", "MTQ", "KJO", "CLT", "CT", "KWH", "MWH", "CCT", "D30", "D40", "LPA", "B32",
+		"NCL", "PR", "R9", "SET", "T3", "Q37", "Q39", "J39", "G52", "DZN", "DMK", "DMT",
 		"HAR", "LM",
 	}
 	// unitTypeToAlias is a map of unit types to their alias representation.

@@ -34,7 +34,6 @@ const (
 	OTV1ListeTevkifat // Tevkifat
 	BelOdHalRusum
 	Konaklama
-	caserim // Müstahsil
 	SGKPrim
 )
 

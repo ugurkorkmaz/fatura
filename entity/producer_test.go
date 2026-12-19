@@ -146,7 +146,7 @@ func TestProducerReceiptValidationCollectsIssues(t *testing.T) {
 	}
 	want := []string{
 		"producer.taxOrIdentityNumber", "producer", "lineItems.0.name",
-		"lineItems.0.quantity", "lineItems.0.unitPrice",
+		"lineItems.0.unit", "lineItems.0.quantity", "lineItems.0.unitPrice",
 		"lineItems.0.taxRates.incomeTaxWithholding",
 		"lineItems.0.taxRates.pastureFund",
 		"lineItems.0.taxRates.stockExchangeRegistration",

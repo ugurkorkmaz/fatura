@@ -119,6 +119,9 @@ func computeProducerItem(item ProducerItem, index int) (ComputedProducerItem, er
 	if strings.TrimSpace(item.Name) == "" {
 		return fail(at("name"), "Kalem adı boş olamaz.")
 	}
+	if strings.TrimSpace(item.Unit) == "" {
+		return fail(at("unit"), "Birim kodu boş olamaz.")
+	}
 	if !isFinite(item.Quantity) || item.Quantity <= 0 {
 		return fail(at("quantity"), "Miktar pozitif bir sayı olmalı.")
 	}

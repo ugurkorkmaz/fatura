@@ -18,26 +18,34 @@ const (
 	OzelMatrah
 	// export registered
 	IhracKayitli
+	// marketplace sale
+	HksSatis
+	// marketplace commission
+	HksKomisyoncu
 )
 
 // typeToString is a map that maps each invoice type to its string representation
 var typeToString = map[Type]string{
-	Satis:        "SATIS",
-	Iade:         "IADE",
-	Tevkifat:     "TEVKIFAT",
-	Istisna:      "ISTISNA",
-	OzelMatrah:   "OZELMATRAH",
-	IhracKayitli: "IHRACKAYITLI",
+	Satis:         "SATIS",
+	Iade:          "IADE",
+	Tevkifat:      "TEVKIFAT",
+	Istisna:       "ISTISNA",
+	OzelMatrah:    "OZELMATRAH",
+	IhracKayitli:  "IHRACKAYITLI",
+	HksSatis:      "HKSSATIS",
+	HksKomisyoncu: "HKSKOMISYONCU",
 }
 
 // typeToAlias is a map that maps each invoice type to its localized string representation
 var typeToAlias = map[Type]string{
-	Satis:        "Satış",
-	Iade:         "İade",
-	Tevkifat:     "Tevkifat",
-	Istisna:      "İstisna",
-	OzelMatrah:   "Özel Matrah",
-	IhracKayitli: "İhraç Kayıtlı",
+	Satis:         "Satış",
+	Iade:          "İade",
+	Tevkifat:      "Tevkifat",
+	Istisna:       "İstisna",
+	OzelMatrah:    "Özel Matrah",
+	IhracKayitli:  "İhraç Kayıtlı",
+	HksSatis:      "Hal Kayıt Sistemi Satışı",
+	HksKomisyoncu: "Hal Kayıt Sistemi Komisyoncu",
 }
 
 // typeToReasons is a map that maps each special tax base reason code to its description for OzelMatrah invoice types
@@ -68,7 +76,17 @@ func (t Type) Alias() string {
 	return typeToAlias[t]
 }
 
-// Reasons method returns a map of special tax base reasons for OzelMatrah invoice types
+// Reasons method returns a copy of the special tax base reasons for
+// OzelMatrah invoice types. A copy is returned so callers cannot mutate the
+// package-level table.
 func (t Type) Reasons() map[int]string {
-	return typeToReasons[t]
+	source := typeToReasons[t]
+	if source == nil {
+		return nil
+	}
+	copyMap := make(map[int]string, len(source))
+	for code, description := range source {
+		copyMap[code] = description
+	}
+	return copyMap
 }

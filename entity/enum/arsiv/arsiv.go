@@ -11,8 +11,8 @@ const (
 
 // typeToString is a map that holds the relationship between enum constants and their string values.
 var typeToString = map[Type]string{
-	EArsiv:      "EARSIV",
-	EArsivBuyuk: "EARSIV_BUYUK",
+	EArsiv:      "5000/30000",
+	EArsivBuyuk: "Buyuk",
 }
 
 // typeToAlias is a map that holds the relationship between enum constants and their alias values.
