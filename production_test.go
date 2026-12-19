@@ -170,3 +170,25 @@ func TestUpdateUserReadsMergesAndPreservesVknTckn(t *testing.T) {
 		t.Fatalf("expected read + save = 2 requests, got %d", portal.count())
 	}
 }
+
+func TestPortalBusyErrorIsClassified(t *testing.T) {
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		return dispatchOK("Teknik bir hata oluştu.<br><br>Yoğunluk sebebiyle işlem tamamlanamadı. Daha sonra tekrar deneyiniz.<br><br>Hata kodu: 4")
+	})
+	client := NewClient(WithBaseURL(portal.URL))
+	client.setToken("tok")
+	_, err := client.GetUser(context.Background())
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !errors.Is(err, ErrPortalBusy) {
+		t.Fatalf("expected ErrPortalBusy, got %v", err)
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "4" || apiErr.Kind != "portal-busy" {
+		t.Fatalf("unexpected APIError: %#v", apiErr)
+	}
+	if portal.count() != 1 {
+		t.Fatalf("business error must not be retried, requests=%d", portal.count())
+	}
+}

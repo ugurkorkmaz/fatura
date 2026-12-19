@@ -33,6 +33,11 @@ var (
 	// from the list diff. The document was most likely created in the portal;
 	// do not send the request again.
 	ErrAmbiguousResult = errors.New("fatura: ambiguous result")
+
+	// ErrPortalBusy is returned (wrapped in an APIError) when the portal reports
+	// its density/rate-limit error ("Yoğunluk sebebiyle işlem tamamlanamadı",
+	// error code 4). Business errors are not retried automatically.
+	ErrPortalBusy = errors.New("fatura: portal busy")
 )
 
 // AmbiguousResultError carries the situation where the ETTN could not be
@@ -121,6 +126,8 @@ func (e *APIError) Error() string {
 			b.WriteString(": session expired")
 		} else if errors.Is(e.Err, ErrPortalDefect) {
 			b.WriteString(": portal defect")
+		} else if errors.Is(e.Err, ErrPortalBusy) {
+			b.WriteString(": portal busy")
 		} else if e.Message == "" {
 			b.WriteString(": ")
 			b.WriteString(e.Err.Error())
@@ -283,7 +290,7 @@ func (c *Client) envelopeError(cmd gibCommand, env *apiEnvelope, body []byte) *A
 		apiErr.Err = ErrSessionExpired
 		c.clearToken()
 	}
-	return apiErr
+	return applyPortalErrorClass(apiErr)
 }
 
 func isSessionErrorText(text string) bool {
@@ -388,6 +395,22 @@ func commandMessageError(cmd gibCommand, body json.RawMessage, text string) *API
 	if isSessionErrorText(text) {
 		apiErr.Err = ErrSessionExpired
 	}
+	return applyPortalErrorClass(apiErr)
+}
+
+// applyPortalErrorClass classifies known portal business errors without
+// overwriting an existing session/defect classification.
+func applyPortalErrorClass(apiErr *APIError) *APIError {
+	if apiErr == nil || apiErr.Kind != "" || apiErr.Err != nil {
+		return apiErr
+	}
+	busy := apiErr.Code == "4" ||
+		strings.Contains(apiErr.Message, "Yoğunluk sebebiyle işlem tamamlanamadı") ||
+		strings.Contains(apiErr.Message, "Hata kodu: 4")
+	if busy {
+		apiErr.Kind = "portal-busy"
+		apiErr.Err = ErrPortalBusy
+	}
 	return apiErr
 }
 
@@ -422,7 +445,7 @@ func httpStatusError(op, command, page string, status int, body []byte) *APIErro
 			apiErr.Message = "unexpected HTTP status"
 		}
 	}
-	return apiErr
+	return applyPortalErrorClass(apiErr)
 }
 
 func truncateText(s string, max int) string {

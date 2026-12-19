@@ -1,0 +1,66 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+## [1.2.0] - 2026-12-19
+
+### Added
+
+- `ErrPortalBusy` sentinel and `APIError.Kind = "portal-busy"` classification
+  for the portal density/rate-limit response (`Hata kodu: 4`).
+- `CHANGELOG.md`.
+
+### Changed
+
+- README documents the portal-busy error classification and current live
+  verification status.
+
+## [1.1.0] - 2026-12-19
+
+### Added
+
+- `getUserMenu` (`MAINTREEMENU`) token-health probe to distinguish an expired
+  token from a genuine permission denial when the portal returns
+  `"Bu işlem için yetkiniz yok"`.
+- `APIError.CallID` correlation ID for dispatch requests.
+- `UpdateUser` safe read-merge-write helper preserving read-only `VknTckn`.
+
+## [1.0.0] - 2026-12-19
+
+### Added
+
+- Comprehensive English README, contributing guide, and CI workflow.
+- Offline tests, fixtures, examples, and gated live integration tests.
+
+## [0.4.0] - 2026-12-19
+
+### Added
+
+- Offline test suite with `httptest` fixtures.
+- Runnable examples and testdata fixtures.
+
+## [0.3.0] - 2026-12-19
+
+### Added
+
+- Invoice, producer receipt, and self-employed receipt workflows.
+- Listing, detail readback, HTML rendering, ZIP/PDF download, and deletion.
+- Cancellation/objection requests, SMS/HSM signing, and generic `Dispatch`.
+
+## [0.2.0] - 2026-12-19
+
+### Added
+
+- Portal transport with context timeouts, retries for read-only requests, and
+  retry-safe mutation handling.
+- Authentication, token management, session-expiry handling, and typed
+  `APIError`/`ValidationError` models.
+
+## [0.1.0] - 2026-12-19
+
+### Added
+
+- Domain models for invoices, receipts, documents, disputes, users, and
+  recipients.
+- Integer-kuruş arithmetic, payload builders, validators, and readback
+  mappers.

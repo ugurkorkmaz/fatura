@@ -133,11 +133,11 @@ func envErrorPlain(op string, env *apiEnvelope, body []byte) *APIError {
 	if text == "" {
 		text = "portal returned an error"
 	}
-	return &APIError{
+	return applyPortalErrorClass(&APIError{
 		Op:       op,
 		Code:     firstNonEmpty(parsePortalErrorCode(text), env.errorCode()),
 		Message:  text,
 		Messages: messages,
 		Body:     truncateText(string(body), 4096),
-	}
+	})
 }

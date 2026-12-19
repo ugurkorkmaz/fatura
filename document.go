@@ -297,14 +297,14 @@ func documentJSONError(raw []byte) *APIError {
 	if text == "" {
 		text = "portal returned an error"
 	}
-	return &APIError{
+	return applyPortalErrorClass(&APIError{
 		Op:       "DownloadDocument",
 		Command:  downloadCommand,
 		Code:     firstNonEmpty(parsePortalErrorCode(text), code),
 		Message:  text,
 		Messages: env.messages(),
 		Body:     truncateText(string(raw), 4096),
-	}
+	})
 }
 
 func (c *Client) downloadRaw(ctx context.Context, ettn, belgeTip, onayDurumu string) ([]byte, error) {

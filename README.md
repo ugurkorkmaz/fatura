@@ -186,7 +186,8 @@ network method takes `context.Context` as its first argument.
   sent at most once, regardless of the retry setting, to avoid duplicate legal
   documents.
 - Portal business errors returned with HTTP 200 (for example density error
-  `Hata kodu: 4`) are not retried automatically; the caller decides.
+  `Hata kodu: 4`) are not retried automatically; they are classified with
+  `errors.Is(err, fatura.ErrPortalBusy)` and the caller decides when to retry.
 - Explicit session-timeout texts return `ErrSessionExpired` and clear the local
   token. The ambiguous `"Bu işlem için yetkiniz yok"` message is verified with a
   harmless `getUserMenu` probe: a healthy token preserves the original
@@ -1139,9 +1140,10 @@ if errors.As(err, &apiErr) {
 - `Code` is parsed from the portal message pattern `Hata kodu: ...`.
 - `ErrSessionExpired` is returned for expired sessions, `ErrNotLoggedIn` when
   no token exists, `ErrPortalDefect` for portal HTML defects,
-  `ErrUnsupportedModel` for unsupported draft models, and
+  `ErrUnsupportedModel` for unsupported draft models,
   `ErrAmbiguousResult` when a created document's ETTN cannot be resolved
-  uniquely.
+  uniquely, and `ErrPortalBusy` for the portal density/rate-limit response
+  (`Hata kodu: 4`, `Kind == "portal-busy"`).
 - Network errors, timeouts, and unexpected HTTP statuses are wrapped in
   `*fatura.APIError` (`Err` holds the cause).
 - Validation failures return `*entity.ValidationError` with all issues in
@@ -1218,6 +1220,18 @@ Summary:
   with `Hata kodu: 4`. These are portal behaviors and are surfaced as errors.
 - **Out of scope:** protobuf, HTML-to-PDF conversion, portal-external
   integrator documents (`RG_ALICI_ENTEGRATOR`), and unverified commands.
+
+## Verification status
+
+- Offline unit tests, race tests, `go vet`, and CI pass on `main`.
+- Live read-only checks against the test portal pass (login, user info,
+  listing, recipient lookup, dispute listing, permission-denial probe).
+- Live write checks (invoice and both receipt types: create → ETTN resolution
+  → detail → HTML → download) are implemented behind
+  `FATURA_INTEGRATION_WRITE=1`, but may be blocked by the test portal's
+  transient density response (`ErrPortalBusy` / `Hata kodu: 4`). Run them when
+  the portal is available and record the result before relying on write flows
+  in production.
 
 ## Testing and development
 
