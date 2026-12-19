@@ -1,6 +1,7 @@
 package fatura_test
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/ugurkorkmaz/fatura"
@@ -99,6 +100,25 @@ func ExampleClient_SetToken() {
 	_ = client.SetToken("new-session-token")
 	fmt.Println(client.Token())
 	// Output: new-session-token
+}
+
+func ExampleWithTokenRefresher() {
+	client := fatura.NewClient(
+		fatura.WithToken("initial-token"),
+		fatura.WithTokenRefresher(func(ctx context.Context) (string, error) {
+			// Ask your authentication service for a fresh portal token.
+			return "refreshed-token", nil
+		}),
+	)
+	fmt.Println(client.Token())
+	// Output: initial-token
+}
+
+func ExampleClient_Dispatch() {
+	// Exported command/page constants avoid guessing portal identifiers when
+	// a raw Dispatch call is needed.
+	fmt.Println(fatura.CommandInvoiceGet, fatura.PageInvoiceForm)
+	// Output: EARSIV_PORTAL_FATURA_GETIR RG_BASITFATURA
 }
 
 func ExampleSelfEmployedReceipt_PortalPayload() {

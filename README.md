@@ -247,6 +247,7 @@ All options are optional; the defaults are sensible. Here is what you can tune:
 | `WithBaseURL(url)` | Replaces the portal base URL; great for tests and `httptest`. |
 | `WithUserAgent(ua)` | Changes the `User-Agent` header. Default: browser-like `DefaultUserAgent`. |
 | `WithToken(token)` | Starts the client with an existing session token (whitespace trimmed); useful for resuming a session without logging in again. |
+| `WithTokenRefresher(refresher)` | Calls `refresher(ctx)` once after a confirmed session expiry, stores the new token, and retries read-only commands once. Mutations still return `ErrSessionExpired` without retrying. |
 
 The client is safe for concurrent use. Every network method takes
 `context.Context` as its first argument, so you can cancel requests or put a
@@ -352,6 +353,22 @@ makes a harmless `getUserMenu` request:
   expired, cleared, and the error matches `ErrSessionExpired`.
 - If the probe fails for some unrelated reason (network, temporary outage),
   your live token is kept safe.
+
+If another component owns authentication, register a `TokenRefresher` with
+`WithTokenRefresher`. After a confirmed expiry, the client calls it once with a
+timeout-bounded context and stores the returned token. Read-only commands are
+retried once with the new token; mutations are never retried automatically and
+still return `ErrSessionExpired`, but the fresh token is ready for your next
+explicit call.
+
+```go
+client := fatura.NewClient(
+    fatura.WithToken(tokenFromStore),
+    fatura.WithTokenRefresher(func(ctx context.Context) (string, error) {
+        return authService.RefreshPortalToken(ctx)
+    }),
+)
+```
 
 ### Keeping your token safe
 
@@ -1434,10 +1451,11 @@ if err := client.SignDraftsWithHSM(ctx, docs); err != nil {
 ## The escape hatch: Dispatch
 
 If you know a portal command and page name that does not have a library helper
-yet, `Dispatch` sends it directly:
+yet, `Dispatch` sends it directly. Verified built-in identifiers are exported
+as `Command...` and `Page...` constants so you do not need to guess them:
 
 ```go
-data, err := client.Dispatch(ctx, "COMMAND_NAME", "PAGE_NAME", map[string]any{
+data, err := client.Dispatch(ctx, fatura.CommandInvoiceGet, fatura.PageInvoiceForm, map[string]any{
     "ettn": ettn,
 })
 if err != nil {
