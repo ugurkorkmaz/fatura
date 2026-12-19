@@ -1629,20 +1629,19 @@ FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
 Test portalı belge oluşturmayı `Hata kodu: 4` ile kısıtlayabilir; böyle bir
 durumda daha sonra yeniden deneyin.
 
-Manuel bir GitHub Actions iş akışı (`Live Integration`) bu kontrolleri
-`workflow_dispatch` ile de çalıştırabilir. `FATURA_TEST_USER` ve
-`FATURA_TEST_PASS` değerlerini depo sırları olarak yapılandırın ve `write`
-girdisinin `true` olup olmayacağını seçin. Yalnızca bu işe ayrılmış test kimlik
-bilgilerini kullanın, asla üretim kimlik bilgilerini kullanmayın. Alternatif
-olarak `allocate_test_user` girdisini `true` yaparak depo sırrı olmadan
-`kullaniciOner` ile taze bir test kullanıcısı tahsis edebilirsiniz.
+Canlı testler bilinçli olarak **yalnızca yereldir**: CI/CD bunları asla
+çalıştırmaz ve canlı entegrasyon GitHub Actions iş akışı yoktur; böylece
+otomatik iş akışları GİB portalına tekrar tekrar trafik göndermez. Yerel
+çalıştırmalarda yalnızca bu işe ayrılmış test kimlik bilgilerini kullanın,
+asla üretim kimlik bilgilerini kullanmayın; `FATURA_INTEGRATION_ALLOCATE=1`
+depo sırrı olmadan `kullaniciOner` ile taze bir test kullanıcısı tahsis eder.
 
 GitHub Actions CI Go 1.24.x ve kararlı sürümde çalışır; biçimlendirmeyi,
 derlemeyi, vet'i, kütüphane paketleri için `-coverpkg=./entity/...,./` kullanan %85 kapsam
 eşiğiyle yarış testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
-`integration` etiketli testleri derler. Bir etiket itmesi (`v*`) sürüm iş
-akışını çalıştırır, eşleşen `CHANGELOG.md` girdisini doğrular ve yoksa bir
-GitHub sürümü oluşturur.
+`integration` etiketli testleri yalnızca `-run '^$'` ile derler (ağ isteği
+yapmaz). Bir etiket itmesi (`v*`) sürüm iş akışını çalıştırır, eşleşen
+`CHANGELOG.md` girdisini doğrular ve yoksa bir GitHub sürümü oluşturur.
 
 Güvenlik notları [SECURITY.md](SECURITY.md) dosyasında yaşar. Katkı kuralları
 (İngilizce dil kuralı dahil) [CONTRIBUTING.md](CONTRIBUTING.md) dosyasında
