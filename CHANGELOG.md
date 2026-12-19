@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.9] - 2026-12-19
+
+### Added
+
+- `doc.go` package overview for `pkg.go.dev`.
+- `examples/logging` and `examples/incoming` runnable examples.
+
+### Changed
+
+- Updated GitHub Actions to current major versions and disabled Go module
+  caching for this dependency-free module to remove CI warnings.
+- README examples list updated in English and Turkish.
+
 ## [1.4.8] - 2026-12-19
 
 ### Fixed
