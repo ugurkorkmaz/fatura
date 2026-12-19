@@ -4,7 +4,8 @@ This document records what has been verified against the GİB test portal
 (`https://earsivportaltest.efatura.gov.tr/`) and what remains to be verified
 before relying on write flows in production.
 
-Last updated: 2026-12-19 07:58 (Türkiye time).
+Last updated: 2026-12-19 (fixture recorder added; live status unchanged since
+07:58 Türkiye time).
 
 ## Verified live (read-only)
 
@@ -95,11 +96,30 @@ successful live run when the portal is available:
    FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
      go test -tags integration -run TestIntegration -v ./...
    ```
+
+   To record dispatch responses as fixtures for later offline review, also set
+   `FATURA_INTEGRATION_FIXTURES_DIR` to a local directory:
+
+   ```bash
+   FATURA_INTEGRATION_FIXTURES_DIR=/tmp/fatura-fixtures \
+   FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
+     go test -tags integration -run TestIntegration -v ./...
+   ```
+
+   The recorder writes one JSON file per dispatch command with
+   `command`, `pageName`, `status`, and `response`, and redacts token-like
+   fields. Login responses are not recorded, and recording is disabled unless
+   the environment variable is set. Still review and anonymize every captured
+   file (account details, ETTNs, buyer data) before committing it as a fixture.
 3. If the portal returns `ErrPortalBusy` for creation, confirm whether the
    official web UI shows the same message before changing payloads or library
    code. Do not retry creation commands automatically (mutations are
    single-attempt by design); wait and retry later.
 4. Record the run date, account scope, commands, and any portal quirks in this
-   file and update the Verification status section in the README files. The
-   invoice write lifecycle also verifies `UpdateInvoice` when the creation
-   command starts succeeding again.
+   file and update the Verification status section in `docs/operations.md` and
+   `docs/tr/operations.md` (linked from the READMEs). The invoice write
+   lifecycle also verifies `UpdateInvoice` when the creation command starts
+   succeeding again.
+5. When saving captured responses, prefer sanitized fixtures under `testdata/`
+   and make sure live tests remain local-only (`FATURA_INTEGRATION_WRITE=1`);
+   never add a live-integration workflow back to CI/CD.

@@ -2,6 +2,40 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.9.1] - 2026-12-19
+
+### Fixed
+
+- `SignDrafts` now sends each document summary's `DocumentType` in the signing
+  row (defaulting to `FATURA` only when it is empty) instead of hardcoding
+  `FATURA` for receipts as well.
+- `CancelDraft` searches the `Buyuk` list (invoices and both receipt types) and
+  compares ETTNs case-insensitively.
+- `DeleteDrafts` accepts tolerant deletion-count messages (case-insensitive,
+  optional number prefixes and `adet`, and `fatura`/`belge`), and success
+  patterns compare case-insensitively with Turkish dotless-i folding.
+- `CreateDraft` wraps ambiguous transport/server failures (timeouts, dropped
+  connections, decode errors, HTTP 408 and 5xx) in `*AmbiguousResultError`
+  with the underlying error in `Cause`; explicit portal/business rejections,
+  `ErrPortalBusy`, `ErrSessionExpired`, HTTP 4xx (except 408), and 429 stay
+  direct errors.
+
+### Added
+
+- Local-only integration fixture recorder enabled with
+  `FATURA_INTEGRATION_FIXTURES_DIR`: saves redacted dispatch JSON responses
+  for later offline review and fixture capture without adding live traffic to
+  CI/CD.
+
+### Changed
+
+- Split the English and Turkish README files into a focused quickstart README,
+  `docs/guide.md` / `docs/tr/guide.md`, and
+  `docs/operations.md` / `docs/tr/operations.md`, and added a disclaimer to
+  both top-level READMEs.
+- Documented fixture recording and the new error/deletion/signing behavior;
+  library coverage is 90.6%.
+
 ## [1.9.0] - 2026-12-19
 
 ### Added

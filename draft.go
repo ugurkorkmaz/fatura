@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -332,7 +333,16 @@ func (c *Client) createAndResolve(ctx context.Context, spec createSpec) (*entity
 	}
 
 	if _, err := c.runCommand(ctx, spec.cmd, spec.payload); err != nil {
-		return nil, err
+		if !isAmbiguousCreateError(err) {
+			return nil, err
+		}
+		return nil, &AmbiguousResultError{
+			Command: spec.cmd.Name,
+			Message: "the document creation request ended with an ambiguous transport or server error; " +
+				"the document may have been created in the portal. Do not create it again until you check with ListDrafts " +
+				"or inspect the wrapped cause.",
+			Cause: err,
+		}
 	}
 
 	afterDocs, err := c.ListDrafts(ctx, day, day, spec.listOpts...)
@@ -345,6 +355,44 @@ func (c *Client) createAndResolve(ctx context.Context, spec createSpec) (*entity
 		}
 	}
 	return resolveCreatedDocument(spec, before, afterDocs)
+}
+
+// isAmbiguousCreateError reports whether a failed create command could still
+// have created a draft in the portal. Explicit portal rejections (business
+// rules, busy density, expired session, 4xx except 408) are definitive; lost
+// responses, timeouts, cancellations, decode failures, and 5xx responses are
+// ambiguous and must be treated as "may have been created".
+func isAmbiguousCreateError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrNotLoggedIn) || errors.Is(err, ErrSessionExpired) ||
+		errors.Is(err, ErrPortalBusy) || errors.Is(err, ErrPortalDefect) {
+		return false
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) {
+		return true
+	}
+	if apiErr.StatusCode != 0 {
+		if apiErr.StatusCode == http.StatusRequestTimeout {
+			return true
+		}
+		if apiErr.StatusCode == http.StatusTooManyRequests {
+			return false
+		}
+		if apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 {
+			return false
+		}
+		return true
+	}
+	// A non-empty portal message/code means the portal explicitly rejected
+	// the command with a business-rule error. Otherwise the response was lost,
+	// decoded incorrectly, or failed before a usable envelope was available.
+	if apiErr.Message != "" || len(apiErr.Messages) > 0 || apiErr.Code != "" {
+		return false
+	}
+	return true
 }
 
 func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after []entity.Document) (*entity.CreatedDocument, error) {
@@ -461,10 +509,11 @@ func (c *Client) DeleteDrafts(ctx context.Context, docs []entity.Document, expla
 	return nil
 }
 
-var deleteCountPattern = regexp.MustCompile(`^\s*(\d+)\s+fatura`)
+var deleteCountPattern = regexp.MustCompile(`(?i)(\d+)\s+(?:adet\s+)?(?:fatura|belge)`)
 
 // CancelDraft finds the ETTN in the draft list for the given date and deletes
-// the draft with Onaylanmadı (not approved) status. If no date is given,
+// the draft with Onaylanmadı (not approved) status. It searches the Buyuk
+// list, which includes invoices and both receipt types. If no date is given,
 // today is searched; for a draft from yesterday or earlier, pass the relevant
 // day. Because the portal expects the full list row for deletion, this
 // convenience method fetches the list itself.
@@ -481,12 +530,12 @@ func (c *Client) CancelDraft(ctx context.Context, ettn, reason string, date ...t
 		day = date[0]
 	}
 	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
-	docs, err := c.ListDrafts(ctx, day, day)
+	docs, err := c.ListDrafts(ctx, day, day, WithHangiTip(HangiTipBuyuk))
 	if err != nil {
 		return err
 	}
 	for _, doc := range docs {
-		if doc.Ettn == ettn {
+		if strings.EqualFold(strings.TrimSpace(doc.Ettn), ettn) {
 			return c.DeleteDrafts(ctx, []entity.Document{doc}, reason)
 		}
 	}
@@ -567,12 +616,16 @@ func (c *Client) SignDrafts(ctx context.Context, oid, code string, docs []entity
 	}
 	signingDocs := make([]map[string]any, 0, len(docs))
 	for _, doc := range docs {
+		documentType := strings.TrimSpace(doc.DocumentType)
+		if documentType == "" {
+			documentType = document.Invoice.String()
+		}
 		signingDocs = append(signingDocs, map[string]any{
 			"belgeNumarasi":     doc.DocumentNumber,
 			"aliciVknTckn":      doc.BuyerTaxOrIdentityNumber,
 			"aliciUnvanAdSoyad": doc.BuyerName,
 			"belgeTarihi":       doc.Date,
-			"belgeTuru":         "FATURA",
+			"belgeTuru":         documentType,
 			"ettn":              doc.Ettn,
 			"onayDurumu":        doc.ApprovalStatus,
 		})
