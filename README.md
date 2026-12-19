@@ -1614,18 +1614,18 @@ FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
 The test portal may throttle document creation with `Hata kodu: 4`; retry later
 if that happens.
 
-A manual GitHub Actions workflow (`Live Integration`) can also run these checks
-with `workflow_dispatch`. Configure `FATURA_TEST_USER` and `FATURA_TEST_PASS`
-as repository secrets and choose whether the `write` input is `true`. Use only
-dedicated test credentials, never production credentials. Alternatively set
-`allocate_test_user` to `true` to allocate a fresh test user via `kullaniciOner`
-without repository secrets.
+Live tests are intentionally **local-only**: CI/CD never executes them and there
+is no live-integration GitHub Actions workflow, so automated pipelines do not
+send repeated traffic to the GİB portal. For local runs use dedicated test
+credentials, never production credentials; `FATURA_INTEGRATION_ALLOCATE=1`
+allocates a fresh test user via `kullaniciOner` without repository secrets.
 
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
 race tests with an 85% coverage threshold for the library packages (using `-coverpkg=./entity/...,./`),
-README parity, staticcheck, govulncheck, and compiles the integration-tagged
-tests. A tag push (`v*`) runs the release workflow, verifies the matching
-`CHANGELOG.md` entry, and creates a GitHub release if one does not exist.
+README parity, staticcheck, govulncheck, and only compiles the integration-tagged
+tests with `-run '^$'` (no network requests). A tag push (`v*`) runs the release
+workflow, verifies the matching `CHANGELOG.md` entry, and creates a GitHub
+release if one does not exist.
 
 Security notes live in [SECURITY.md](SECURITY.md). Contribution guidelines
 (including the English-language convention) live in

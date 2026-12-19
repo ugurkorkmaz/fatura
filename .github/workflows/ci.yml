@@ -49,5 +49,5 @@ jobs:
       - name: Govulncheck
         if: matrix.go-version == 'stable'
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-      - name: Compile integration tests
+      - name: Compile integration tests (no network)
         run: go test -tags integration -run '^$' ./...

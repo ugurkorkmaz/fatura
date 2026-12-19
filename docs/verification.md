@@ -34,7 +34,8 @@ portal's own web UI. Evidence gathered:
   `50443564392` at 07:31 TR) with `write=true` and
   `allocate_test_user=true` passed the read-only checks but all three creation
   tests failed with `Hata kodu: 4`. Those runs came from a GitHub-hosted runner
-  IP, not from the local network.
+  IP, not from the local network. That workflow was removed in v1.5.1 so live
+  tests are local-only and CI/CD never repeats portal traffic.
 - A fresh local retry at 07:58 TR with allocated test user `33333319` also
   returned `Hata kodu: 4` on `CreateInvoice`.
 - Driving the official test portal UI in Chromium with an allocated test user
@@ -85,18 +86,15 @@ successful live run when the portal is available:
 
 1. Prefer a dedicated test account via `FATURA_TEST_USER` /
    `FATURA_TEST_PASS`, or allocate one automatically with
-   `FATURA_INTEGRATION_ALLOCATE=1` (or the workflow's
-   `allocate_test_user=true` input).
-2. Run:
+   `FATURA_INTEGRATION_ALLOCATE=1`.
+2. Run locally (CI/CD intentionally never runs live tests and there is no
+   live-integration GitHub Actions workflow, to avoid repeated traffic against
+   the portal):
 
    ```bash
    FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
      go test -tags integration -run TestIntegration -v ./...
    ```
-
-   Or use the manual GitHub Actions workflow `Live Integration` with the
-   `write` input set to `true` and either repository secrets configured or
-   `allocate_test_user` set to `true`.
 3. If the portal returns `ErrPortalBusy` for creation, confirm whether the
    official web UI shows the same message before changing payloads or library
    code. Do not retry creation commands automatically (mutations are

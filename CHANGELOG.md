@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.5.1] - 2026-12-19
+
+### Changed
+
+- Removed the manual `Live Integration` GitHub Actions workflow and its
+  documentation references. Live integration tests are now local-only so
+  CI/CD never sends repeated traffic to the GİB test portal.
+- CI and Release workflows only compile integration-tagged tests with
+  `-run '^$'` (no network requests); READMEs clarify this behavior.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added
