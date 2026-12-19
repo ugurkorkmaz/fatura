@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,6 +139,21 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 	}
 	if len(zipBytes) < 4 || string(zipBytes[:2]) != "PK" {
 		t.Errorf("downloaded package is not a ZIP: %q", zipBytes[:minInt(4, len(zipBytes))])
+	}
+
+	// Update the draft in place and verify the portal kept the change.
+	invoice.Ettn = created.Ettn
+	invoice.DocumentNumber = created.DocumentNumber
+	invoice.Note = "E2E güncellenmiş fatura notu"
+	if err := client.UpdateInvoice(ctx, invoice); err != nil {
+		t.Fatalf("UpdateInvoice: %v", err)
+	}
+	updated, err := client.GetInvoice(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetInvoice after update: %v", err)
+	}
+	if !strings.Contains(updated.Note, "E2E güncellenmiş fatura notu") {
+		t.Errorf("updated note = %q", updated.Note)
 	}
 
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())

@@ -48,6 +48,28 @@ func singleIssueError(prefix, path, message string) *ValidationError {
 	return newValidationError(prefix, []ValidationIssue{{Path: path, Message: message}})
 }
 
+// IsValidUUID reports whether value is a canonical 36-character UUID string
+// in 8-4-4-4-12 form with hexadecimal digits.
+func IsValidUUID(value string) bool {
+	if len(value) != 36 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		switch i {
+		case 8, 13, 18, 23:
+			if value[i] != '-' {
+				return false
+			}
+		default:
+			ch := value[i]
+			if !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // IsValidTaxOrIdentityNumber checks the format of a VKN (10 digits) or TCKN
 // (11 digits). It must consist of digits only; whitespace is not trimmed.
 func IsValidTaxOrIdentityNumber(value string) bool {

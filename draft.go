@@ -58,6 +58,70 @@ func (c *Client) CreateSelfEmployedReceipt(ctx context.Context, receipt *entity.
 	return c.CreateDraft(ctx, receipt)
 }
 
+// UpdateInvoice updates an existing draft invoice in place. Set invoice.Ettn
+// to the draft's ETTN and invoice.DocumentNumber to its document number; the
+// remaining invoice fields replace the draft's content. The portal reports
+// success with the same message as creation and keeps the ETTN and document
+// number unchanged.
+//
+// Updating is a mutation and is sent at most once; it is never retried
+// automatically.
+func (c *Client) UpdateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+	return c.UpdateDraft(ctx, invoice)
+}
+
+// UpdateDraft updates an existing draft document. Currently invoices are
+// supported; pass an *entity.Invoice (or entity.Invoice) with Ettn and
+// DocumentNumber set. Other document models return ErrUnsupportedModel.
+func (c *Client) UpdateDraft(ctx context.Context, model any) error {
+	switch v := model.(type) {
+	case *entity.Invoice:
+		if v == nil {
+			return errors.New("fatura: invoice is required")
+		}
+		return c.updateInvoice(ctx, v)
+	case entity.Invoice:
+		return c.updateInvoice(ctx, &v)
+	default:
+		return fmt.Errorf("%w: %T", ErrUnsupportedModel, model)
+	}
+}
+
+func (c *Client) updateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+	issues := make([]entity.ValidationIssue, 0, 2)
+	ettn := strings.TrimSpace(invoice.Ettn)
+	documentNumber := strings.TrimSpace(invoice.DocumentNumber)
+	if ettn == "" {
+		issues = append(issues, entity.ValidationIssue{
+			Path:    "ettn",
+			Message: "ETTN is required to update an existing draft.",
+		})
+	} else if !entity.IsValidUUID(ettn) {
+		issues = append(issues, entity.ValidationIssue{
+			Path:    "ettn",
+			Message: "ETTN must be a valid 36-character UUID.",
+		})
+	}
+	if documentNumber == "" {
+		issues = append(issues, entity.ValidationIssue{
+			Path:    "documentNumber",
+			Message: "Document number is required to update an existing draft.",
+		})
+	}
+	if len(issues) > 0 {
+		return &entity.ValidationError{Message: "Invoice update validation failed", Issues: issues}
+	}
+
+	payload, err := invoice.PortalPayload()
+	if err != nil {
+		return err
+	}
+	payload["faturaUuid"] = ettn
+	payload["belgeNumarasi"] = documentNumber
+	_, err = c.runCommand(ctx, cmdInvoiceCreate, payload)
+	return err
+}
+
 type createHint struct {
 	BuyerTaxOrIdentityNumber string
 	BuyerName                string
@@ -77,6 +141,15 @@ func buildCreateSpec(model any) (createSpec, error) {
 	case *entity.Invoice:
 		if v == nil {
 			return createSpec{}, errors.New("fatura: invoice is required")
+		}
+		if strings.TrimSpace(v.Ettn) != "" {
+			return createSpec{}, &entity.ValidationError{
+				Message: "Invoice validation failed",
+				Issues: []entity.ValidationIssue{{
+					Path:    "ettn",
+					Message: "ETTN is only used for updating an existing draft; use UpdateInvoice or clear Ettn to create a new draft.",
+				}},
+			}
 		}
 		payload, err := v.PortalPayload()
 		if err != nil {

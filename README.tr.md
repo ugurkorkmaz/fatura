@@ -1,7 +1,7 @@
 **🇬🇧 English README:** [README.md](README.md) · **🇹🇷 Türkçe** (bu sayfa)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#test-ve-katkı)
+[![Coverage](https://img.shields.io/badge/coverage-89.2%25-brightgreen)](#test-ve-katkı)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -37,9 +37,11 @@ olacak şekilde tasarlanmıştır.
 | --- | --- |
 | Test veya üretim portalına giriş yapmak | `Login`, `LoginWithTestUser`, `Logout` |
 | Fatura, müstahsil makbuzu veya serbest meslek makbuzu taslağı oluşturmak | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
+| Var olan bir taslak faturayı güncellemek | `UpdateInvoice`, `UpdateDraft` |
 | Portalın atadığı ETTN'yi almak | Oluşturma yöntemleri, ETTN'yi otomatik olarak çözümledikten sonra `*entity.CreatedDocument` döndürür |
 | Ağa hiç dokunmadan belgeleri hesaplamak ve doğrulamak | `Validate`, `ComputeTotals`, `PortalPayload` |
 | Taslakları ve oluşturulan belgeleri listelemek | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
+| Listelenen belgeleri filtrelemek, sıralamak ve sınırlamak | `FilterDocuments` ve zincirlenebilir `DocumentList` yardımcıları |
 | Adıma düzenlenen belgeleri listelemek | `ListIncomingDocuments`, `ListIncomingExternal` |
 | Bir belgeyi ayrıntılı okumak | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
 | Portalın işlediği HTML'i görüntülemek | `GetDocumentHTML` |
@@ -55,8 +57,10 @@ olacak şekilde tasarlanmıştır.
 
 Dürüstlük önemlidir, o yüzden madalyonun diğer yüzü de burada:
 
-- HTML'den **PDF üretmez**. Portal bize HTML, ZIP ve PDF verir; biz de bunları
-  olduğu gibi size geri veririz.
+- Bir HTML'den PDF motoru **paketlemez**. Portal bize HTML, ZIP ve PDF verir;
+  biz de bunları olduğu gibi size geri veririz. İsteğe bağlı
+  [`examples/pdf`](examples/pdf) örneği, Go bağımlılığı eklemeden yerel bir
+  Chrome/Chromium ile portal HTML'ini nasıl PDF'e çevireceğinizi gösterir.
 - Protobuf API'lerini **uygulamaz**.
 - Portal komutlarını veya sayfa adlarını **tahmin etmez**. Yerleşik her şey
   doğrulanmış portal davranışına dayanır; bunun dışındakiler için var olduğunu
@@ -455,6 +459,83 @@ Birim kodları UN/ECE Tavsiye 20'den gelir. Yaygın olanlardan birkaçı: `C62`
 `entity/enum/unit` paketi, dize yerine sabit tercih edenler için yardımcılar
 içerir.
 
+### Özel fatura türleri, iade faturaları ve isimli vergiler
+
+Mutlu yoldanın ötesinde fatura modeli portalın özel türlerini de kapsar:
+
+- **TEVKIFAT:** satırlarda `WithholdingCode` belirtin (601-627 veya 801-825).
+  Oran `entity/enum/tax` içinden gelir, tevkifat ödenecek tutardan düşülür;
+  portalın `V9015` alanları ve üst düzey toplamları doldurulur.
+- **İsimli vergiler:** satıra `entity.InvoiceTax` ekleyin. `HasVat()` olan
+  vergiler vergi tutarı üzerinden KDV ekler; stopaj/tevkifat vergileri
+  ödenecek tutardan düşülür. `entity/enum/tax` tüm portal vergi kodlarını
+  listeler.
+- **IADE:** `ReturnItems` içine iade edilen orijinal faturanın numarasını ve
+  tarihini koyun; bunlar `iadeTable` olarak gönderilir.
+- **OZELMATRAH:** `SpecialBaseReason` (801-812) ve `SpecialBaseAmount`
+  belirtin; satırın KDV'si özel matrah üzerinden hesaplanır.
+- **ISTISNA:** satır başına isteğe bağlı on iki haneli `GTIP` kodu.
+- **KONAKLAMAVERGISI / HKS / IHRACKAYITLI:** `entity/enum/invoice` tür
+  değerleri ve normal fatura alanlarıyla desteklenir.
+
+```go
+invoice := &entity.Invoice{
+    InvoiceType: "TEVKIFAT",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {
+            Name:            "Bakım onarım",
+            Quantity:        1,
+            Unit:            "C62",
+            UnitPrice:       10000,
+            VATRate:         20,
+            WithholdingCode: 613, // portal rate 90% of VAT
+        },
+        {
+            Name:      "Malzeme",
+            Quantity:  2,
+            Unit:      "C62",
+            UnitPrice: 500,
+            VATRate:   20,
+            Taxes: []entity.InvoiceTax{
+                {Type: tax.OTV1Liste, Rate: 10}, // named tax with VAT on tax
+            },
+        },
+    },
+}
+
+returnInvoice := &entity.Invoice{
+    InvoiceType: "IADE",
+    Buyer:       buyer,
+    LineItems:   lines,
+    ReturnItems: []entity.InvoiceReturnItem{
+        {FaturaNo: "GIB2026000001416", DuzenlenmeTarihi: "31/12/2026"},
+    },
+}
+
+specialBaseInvoice := &entity.Invoice{
+    InvoiceType: "OZELMATRAH",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {
+            Name: "Özel matrah kalemi", Quantity: 1, Unit: "C62", UnitPrice: 500,
+            VATRate: 20, SpecialBaseReason: 805, SpecialBaseAmount: 1000,
+        },
+    },
+}
+
+exemptInvoice := &entity.Invoice{
+    InvoiceType: "ISTISNA",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {Name: "İhracat kalemi", Quantity: 1, Unit: "C62", UnitPrice: 1000, VATRate: 0, GTIP: "080810100000"},
+    },
+}
+```
+
+Hesaplanan `InvoiceTotals`, `Withholdings` alanını ayrıca sunar ve tutarlılık
+denklemi `PayableAmount = GrandTotal − Withholdings` olur.
+
 ### Alıcı, adres ve iletişim bilgileri
 
 Şirket için `Title`, kişi için `FirstName`/`LastName` kullanın. Bunlardan en az
@@ -566,7 +647,7 @@ Sağlanması gereken denklemler:
 - `TaxBase = LineTotal − TotalDiscount`
 - `TotalTaxes = CalculatedVAT + AdditionalTaxes`
 - `GrandTotal = TaxBase + TotalTaxes`
-- `PayableAmount = GrandTotal`
+- `PayableAmount = GrandTotal − Withholdings`
 
 Tolerans `1e-6`'dır. Tutarsız bir geçersiz kılma, ağ isteği yapmadan
 `*entity.ValidationError` döndürür.
@@ -605,6 +686,29 @@ fmt.Printf("Portal line count: %d\n", len(payload["malHizmetTable"].([]any)))
 ```
 
 Tek bir satır için `entity.ComputeLineItem(item)` da kullanılabilir.
+
+### Var olan bir taslağı güncelleme
+
+Portalın düzenleme ekranı bir taslağı yerinde günceller: aynı oluşturma
+komutunu taslağın ETTN'si `faturaUuid` alanında ve belge numarası
+`belgeNumarasi` alanında olacak şekilde gönderir. `UpdateInvoice` (veya genel
+`UpdateDraft`) aynı işi yapar. Taslak ETTN'sini ve belge numarasını korur;
+diğer alanlar içeriğini değiştirir. Güncelleme bir değişiklik işlemidir ve
+asla otomatik yeniden denenmez.
+
+```go
+invoice := &entity.Invoice{
+    Ettn:           "b1537ec7-020d-47e2-9bb7-8e2b72c441ad", // existing draft
+    DocumentNumber: "GIB2026000005813",
+    Buyer:          buyer,
+    LineItems:      lines,
+    Note:           "Güncellenmiş not",
+}
+
+if err := client.UpdateInvoice(ctx, invoice); err != nil {
+    log.Fatal(err)
+}
+```
 
 ### Faturaları listeleme
 
@@ -657,6 +761,30 @@ Her satır bir `entity.Document`'dır:
 | `DocumentType` | `FATURA`, `MÜSTAHSİL MAKBUZU` veya `SERBEST MESLEK MAKBUZU` (varsayılan `FATURA`). |
 | `ApprovalStatus` | `Onaylandı`, `Onaylanmadı` vb. (varsayılan `Onaylanmadı`). |
 | `RawJSON()` | Silme/imzalama istekleri için korunan özgün portal JSON satırı. |
+
+### Satırları filtreleme, sıralama ve sınırlama
+
+`FilterDocuments`, dönen satırları değiştirilemez bir `DocumentList` içine
+sarar. Her adım yeni bir liste döndürür; özgün dilim asla değiştirilmez.
+Yardımcılar portal listesinin yaygın filtrelerini karşılar: `OnlyInvoices`,
+`OnlyProducerReceipts`, `OnlySelfEmployedReceipts`, `OnlyApproved`,
+`OnlyUnsigned`, `OnlyDeleted`, `OnlyCurrent`, `FindRecipientName`,
+`FindRecipientID`, `FindDocumentNumber`, `FindETTN`, `SortByDateAsc`,
+`SortByDateDesc` ve `Limit`. `All()` düz bir `[]entity.Document` döndürür.
+
+```go
+pending := fatura.FilterDocuments(docs).
+    OnlyInvoices().
+    OnlyUnsigned().
+    FindRecipientName("mehmet").
+    SortByDateDesc().
+    Limit(20, 0).
+    All()
+
+for _, doc := range pending {
+    fmt.Println(doc.Ettn, doc.DocumentNumber, doc.BuyerName, doc.Date)
+}
+```
 
 ### Gelen belgeleri listeleme
 
@@ -1457,7 +1585,7 @@ kimlik bilgisi gerekmez:
 ```bash
 go build ./...
 go vet ./...
-go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
+go test -race -coverpkg=./entity/...,./ -covermode=atomic -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -1
 gofmt -l .
 ```
@@ -1510,8 +1638,8 @@ olarak `allocate_test_user` girdisini `true` yaparak depo sırrı olmadan
 `kullaniciOner` ile taze bir test kullanıcısı tahsis edebilirsiniz.
 
 GitHub Actions CI Go 1.24.x ve kararlı sürümde çalışır; biçimlendirmeyi,
-derlemeyi, vet'i, `-coverpkg=./...` kullanan %85 kapsam eşiğiyle yarış
-testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
+derlemeyi, vet'i, kütüphane paketleri için `-coverpkg=./entity/...,./` kullanan %85 kapsam
+eşiğiyle yarış testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
 `integration` etiketli testleri derler. Bir etiket itmesi (`v*`) sürüm iş
 akışını çalıştırır, eşleşen `CHANGELOG.md` girdisini doğrular ve yoksa bir
 GitHub sürümü oluşturur.
@@ -1533,6 +1661,8 @@ Birkaç çalıştırılabilir örnek dahildir:
   portalına karşı yapılandırılmış istek/yeniden deneme günlüklemesini gösterir.
 - [`examples/incoming`](examples/incoming): içinde bulunulan ayın portaldan ve
   harici entegratörlerden gelen belgelerini listeler (salt okunur).
+- [`examples/pdf`](examples/pdf): portal HTML'ini indirir ve yerel Chrome/Chromium
+  ile PDF'e çevirir (isteğe bağlı adaptör; ek Go bağımlılığı yok).
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1540,6 +1670,10 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 
 # Offline payload calculation
 go run ./examples/receipts
+
+# Optional portal HTML -> PDF conversion with local Chrome/Chromium
+FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
+  go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
 ```
 
 ## Sıkça sorulan sorular
