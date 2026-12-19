@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.10] - 2026-12-19
+
+### Changed
+
+- CI workflow now runs on pushes to `main` and pull requests only, avoiding
+  duplicate CI runs for feature-branch pushes and tag pushes. Release tags are
+  handled by the `Release` workflow, which also runs the test suite.
+
 ## [1.4.9] - 2026-12-19
 
 ### Added
