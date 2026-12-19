@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.7] - 2026-12-19
+
+### Changed
+
+- Replaced the Python README parity helper with a Go test
+  (`TestReadmeParity`), so documentation parity runs as part of `go test`
+  without adding a second language/tool to the project.
+- Removed `scripts/check_readme_parity.py` and the separate CI parity step.
+
 ## [1.4.6] - 2026-12-19
 
 ### Changed
