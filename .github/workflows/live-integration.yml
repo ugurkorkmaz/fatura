@@ -11,6 +11,14 @@ on:
         options:
           - 'false'
           - 'true'
+      allocate_test_user:
+        description: 'Allocate a fresh test user via kullaniciOner (no repository secrets needed)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: read
@@ -29,9 +37,10 @@ jobs:
           FATURA_TEST_USER: ${{ secrets.FATURA_TEST_USER }}
           FATURA_TEST_PASS: ${{ secrets.FATURA_TEST_PASS }}
           FATURA_INTEGRATION_WRITE: ${{ inputs.write == 'true' && '1' || '0' }}
+          FATURA_INTEGRATION_ALLOCATE: ${{ inputs.allocate_test_user == 'true' && '1' || '0' }}
         run: |
-          if [ -z "$FATURA_TEST_USER" ] || [ -z "$FATURA_TEST_PASS" ]; then
-            echo "FATURA_TEST_USER and FATURA_TEST_PASS repository secrets must be configured" >&2
+          if [ "$FATURA_INTEGRATION_ALLOCATE" != "1" ] && { [ -z "$FATURA_TEST_USER" ] || [ -z "$FATURA_TEST_PASS" ]; }; then
+            echo "FATURA_TEST_USER and FATURA_TEST_PASS repository secrets must be configured (or set allocate_test_user=true)" >&2
             exit 1
           fi
           go test -tags integration -v ./...

@@ -1490,7 +1490,9 @@ if that happens.
 A manual GitHub Actions workflow (`Live Integration`) can also run these checks
 with `workflow_dispatch`. Configure `FATURA_TEST_USER` and `FATURA_TEST_PASS`
 as repository secrets and choose whether the `write` input is `true`. Use only
-dedicated test credentials, never production credentials.
+dedicated test credentials, never production credentials. Alternatively set
+`allocate_test_user` to `true` to allocate a fresh test user via `kullaniciOner`
+without repository secrets.
 
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
 race tests with an 85% coverage threshold (using `-coverpkg=./...`),

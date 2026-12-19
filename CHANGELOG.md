@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.11] - 2026-12-19
+
+### Added
+
+- `FATURA_INTEGRATION_ALLOCATE=1` option for integration tests to allocate a
+  fresh test user via `kullaniciOner` without repository secrets.
+- `allocate_test_user` input in the manual `Live Integration` workflow.
+
+### Changed
+
+- README files document secret-free live test allocation for the test portal.
+
 ## [1.4.10] - 2026-12-19
 
 ### Changed
