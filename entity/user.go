@@ -1,7 +1,7 @@
 package entity
 
-import "encoding/json"
-
+// User, EARSIV_PORTAL_KULLANICI_BILGILERI_GETIR yanıtındaki kullanıcı
+// bilgilerini ve KULLANICI_BILGILERI_KAYDET isteğinin gövdesini temsil eder.
 type User struct {
 	VknTckn         string `json:"vknTckn"`
 	Unvan           string `json:"unvan"`
@@ -24,19 +24,4 @@ type User struct {
 	SicilNo         string `json:"sicilNo"`
 	IsMerkezi       string `json:"isMerkezi"`
 	MersisNo        string `json:"mersisNo"`
-}
-
-// TODO: implement the methods.
-func (u *User) Default() {}
-
-// TODO: implement the methods.
-func (u *User) Validate() bool {
-	return true
-}
-func (u *User) Json() string {
-	_json, err := json.Marshal(u)
-	if err != nil {
-		return ""
-	}
-	return string(_json)
 }

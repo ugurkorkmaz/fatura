@@ -1,0 +1,37 @@
+{
+  "uuid": "11111111-2222-4333-8444-555555555555",
+  "belgeNumarasi": "MM202600000001",
+  "tarih": "05-09-2026",
+  "saat": "10:00:00",
+  "vknTckn": "11111111111",
+  "aliciAdi": "Ayşe",
+  "aliciSoyadi": "Demir",
+  "sehir": "Konya",
+  "websitesi": "https://uretim.test",
+  "not": "Makbuz notu\n",
+  "teslimTarih": "05/09/2026",
+  "mustahsilTable": [
+    {
+      "malHizmet": "Buğday",
+      "miktar": 100,
+      "birim": "KGM",
+      "birimFiyat": 12,
+      "malHizmetTutari": 1200,
+      "v0003Orani": 2,
+      "v0003Tutari": 24,
+      "v9040Orani": 1,
+      "v9040Tutari": 12,
+      "v8001Orani": 0.5,
+      "v8001Tutari": 6,
+      "vSGK_PRIMOrani": 1,
+      "vSGK_PRIMTutari": 12
+    }
+  ],
+  "hesaplananv0003": 24,
+  "hesaplananv9040": 12,
+  "hesaplananv8001": 6,
+  "hesaplananvSGK_PRIMTutari": 12,
+  "malhizmetToplamTutari": 1200,
+  "vergilerDahilToplamTutar": 1200,
+  "odenecekTutar": 1146
+}

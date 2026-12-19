@@ -1,6 +1,6 @@
 package method
 
-import "fatura/entity/enum"
+import "github.com/ugurkorkmaz/fatura/entity/enum"
 
 type Type int
 
@@ -12,10 +12,10 @@ const (
 )
 
 func (t Type) String() string {
-	return [...]string{
+	return enum.Lookup([]string{
 		"NOTER",
 		"TAAHHUTLU_MEKTUP",
-		"TELEFON",
+		"TELGRAF",
 		"KEP",
-	}[t]
+	}, int(t-enum.HeadEnumMethod))
 }

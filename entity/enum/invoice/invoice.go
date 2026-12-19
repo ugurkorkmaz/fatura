@@ -1,7 +1,7 @@
 // Invoice types
 package invoice
 
-import "fatura/entity/enum"
+import "github.com/ugurkorkmaz/fatura/entity/enum"
 
 type Type int
 

@@ -1,6 +1,6 @@
 package tax
 
-import "fatura/entity/enum"
+import "github.com/ugurkorkmaz/fatura/entity/enum"
 
 type Type int
 
@@ -39,17 +39,17 @@ const (
 )
 
 func (t Type) String() string {
-	return [...]string{
+	return enum.Lookup([]string{
 		"0021", "0061", "0071", "9077", "0073", "0074", "0075",
 		"0076", "0077", "1047", "1048", "4080", "4081", "9015",
 		"9021", "8001", "8002", "4071", "8004", "8005", "8006",
 		"8007", "8008", "0003", "0011", "9040", "4171", "9944",
 		"0059", "SGK_PRIM",
-	}[t]
+	}, int(t-enum.HeadEnumTax))
 }
 
 func (t Type) Alias() string {
-	return [...]string{
+	return enum.Lookup([]string{
 		"Banka Muameleleri Vergisi", "KKDF Kesintisi", "ÖTV 1. Liste", "ÖTV 2. Liste",
 		"ÖTV 3. Liste", "ÖTV 4. Liste", "ÖTV 3A Liste", "ÖTV 3B Liste", "ÖTV 3C Liste",
 		"Damga Vergisi", "5035 Sayılı Kanuna Göre Damga Vergisi", "Özel İletişim Vergisi",
@@ -59,7 +59,7 @@ func (t Type) Alias() string {
 		"TK Kullanım", "TK Ruhsat", "Çevre Temizlik Vergisi", "Gelir Vergisi Stopajı",
 		"Kurumlar Vergisi Stopajı", "Mera Fonu", "ÖTV 1. Liste Tevkifat",
 		"Belediyelere Ödenen Hal Rüsumu", "Konaklama Vergisi", "SGK Prim Kesintisi",
-	}[t]
+	}, int(t-enum.HeadEnumTax))
 }
 
 func (t Type) HasVat() bool {

@@ -1,6 +1,6 @@
 package document
 
-import "fatura/entity/enum"
+import "github.com/ugurkorkmaz/fatura/entity/enum"
 
 // Document is a type of enum
 type Type int
@@ -12,9 +12,9 @@ const (
 )
 
 func (t Type) String() string {
-	return [...]string{
+	return enum.Lookup([]string{
 		"FATURA",
 		"MÜSTAHSİL MAKBUZU",
 		"SERBEST MESLEK MAKBUZU",
-	}[t]
+	}, int(t-enum.HeadEnumDocument))
 }

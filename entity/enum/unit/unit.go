@@ -1,6 +1,6 @@
 package unit
 
-import "fatura/entity/enum"
+import "github.com/ugurkorkmaz/fatura/entity/enum"
 
 type Type int
 
@@ -77,9 +77,9 @@ var (
 )
 
 func (t Type) String() string {
-	return unitTypeToString[t]
+	return enum.Lookup(unitTypeToString[:], int(t-enum.HeadEnumUnit))
 }
 
 func (t Type) Alias() string {
-	return unitTypeToAlias[t]
+	return enum.Lookup(unitTypeToAlias[:], int(t-enum.HeadEnumUnit))
 }
