@@ -52,7 +52,7 @@ func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (j
 	form.Set("pageName", cmd.Page)
 	form.Set("jp", jp)
 
-	body, err := c.request(ctx, "POST", pathDispatch, nil, form, "", "application/json", cmd.Name, cmd.Name, cmd.Page)
+	body, err := c.request(ctx, "POST", pathDispatch, nil, form, "", "application/json", cmd.Name, cmd.Name, cmd.Page, retryableCommands[cmd.Name])
 	if err != nil {
 		return nil, err
 	}

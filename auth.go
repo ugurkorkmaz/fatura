@@ -31,7 +31,7 @@ func (c *Client) Login(ctx context.Context, username, password string) error {
 	form.Set("sifre2", password)
 	form.Set("parola", "1") // portal parola alanında sabit "1" bekler
 
-	body, err := c.postForm(ctx, pathAssosLogin, "/intragiris.html", "login", form)
+	body, err := c.postForm(ctx, pathAssosLogin, "/intragiris.html", "login", form, true)
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (c *Client) Logout(ctx context.Context) error {
 	form.Set("rtype", "json")
 	form.Set("token", token)
 
-	body, err := c.postForm(ctx, pathAssosLogin, "/intragiris.html", "logout", form)
+	body, err := c.postForm(ctx, pathAssosLogin, "/intragiris.html", "logout", form, false)
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (c *Client) GetTestCredentials(ctx context.Context) (username, password str
 	form.Set("assoscmd", "kullaniciOner")
 	form.Set("rtype", "json")
 
-	body, err := c.postForm(ctx, pathEsign, "", "get test credentials", form)
+	body, err := c.postForm(ctx, pathEsign, "", "get test credentials", form, true)
 	if err != nil {
 		return "", "", err
 	}

@@ -322,12 +322,10 @@ func TestCommandSpecificSuccessAndFailureMarkers(t *testing.T) {
 		{"invoice producer success rejected", "Müstahsil Makbuzunuz başarıyla oluşturulmuştur", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+			client, _, _ := newCreateTestPortal(t, func(cmd string) (int, string, []byte) {
 				return dispatchOK(tc.data)
-			})
-			client := NewClient(WithBaseURL(portal.URL))
-			client.setToken("tok")
-			err := client.CreateInvoice(context.Background(), minimalInvoice())
+			}, 0)
+			_, err := client.CreateInvoice(context.Background(), minimalInvoice())
 			if tc.wantErr && err == nil {
 				t.Fatal("expected error")
 			}
@@ -343,17 +341,27 @@ func TestCommandSpecificSuccessAndFailureMarkers(t *testing.T) {
 		run  func(c *Client) error
 		data string
 	}{
-		{"producer success", func(c *Client) error { return c.CreateProducerReceipt(context.Background(), minimalProducer()) }, "Müstahsil Makbuzunuz başarıyla oluşturulmuştur"},
-		{"producer wrong type", func(c *Client) error { return c.CreateProducerReceipt(context.Background(), minimalProducer()) }, "Faturanız başarıyla oluşturulmuştur"},
-		{"smm success", func(c *Client) error { return c.CreateSelfEmployedReceipt(context.Background(), minimalSMM()) }, "Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur"},
-		{"smm wrong type", func(c *Client) error { return c.CreateSelfEmployedReceipt(context.Background(), minimalSMM()) }, "Faturanız başarıyla oluşturulmuştur"},
+		{"producer success", func(c *Client) error {
+			_, err := c.CreateProducerReceipt(context.Background(), minimalProducer())
+			return err
+		}, "Müstahsil Makbuzunuz başarıyla oluşturulmuştur"},
+		{"producer wrong type", func(c *Client) error {
+			_, err := c.CreateProducerReceipt(context.Background(), minimalProducer())
+			return err
+		}, "Faturanız başarıyla oluşturulmuştur"},
+		{"smm success", func(c *Client) error {
+			_, err := c.CreateSelfEmployedReceipt(context.Background(), minimalSMM())
+			return err
+		}, "Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur"},
+		{"smm wrong type", func(c *Client) error {
+			_, err := c.CreateSelfEmployedReceipt(context.Background(), minimalSMM())
+			return err
+		}, "Faturanız başarıyla oluşturulmuştur"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+			client, _, _ := newCreateTestPortal(t, func(cmd string) (int, string, []byte) {
 				return dispatchOK(tc.data)
-			})
-			client := NewClient(WithBaseURL(portal.URL))
-			client.setToken("tok")
+			}, 0)
 			err := tc.run(client)
 			wantErr := strings.HasPrefix(tc.name, "producer wrong") || strings.HasPrefix(tc.name, "smm wrong")
 			if wantErr && err == nil {

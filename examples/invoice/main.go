@@ -63,44 +63,32 @@ func main() {
 		Note: "Örnek fatura",
 	}
 
-	if err := client.CreateInvoice(ctx, invoice); err != nil {
+	created, err := client.CreateInvoice(ctx, invoice)
+	if err != nil {
 		log.Fatalf("CreateInvoice: %v", err)
 	}
-	fmt.Println("Taslak oluşturuldu")
+	fmt.Printf("Taslak oluşturuldu: ETTN=%s, belge no=%s, tarih=%s, durum=%s\n",
+		created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	docs, err := client.ListDrafts(ctx, day, day)
-	if err != nil {
-		log.Fatalf("ListDrafts: %v", err)
-	}
-	if len(docs) == 0 {
-		log.Fatal("oluşturulan taslak listede bulunamadı (portal listeyi gecikmeli güncelleyebilir)")
-	}
-
-	// Oluşan kaydı belge numarası/notuyla eşleştirmek yerine son taslağı
-	// örnek olarak okuyun; gerçek uygulamada kendi belgeNumarasi'nızı verin.
-	target := docs[len(docs)-1]
-	fmt.Printf("ETTN: %s, belge no: %s, tür: %s\n", target.Ettn, target.DocumentNumber, target.DocumentType)
-
-	detail, err := client.GetInvoice(ctx, target.Ettn)
+	detail, err := client.GetInvoice(ctx, created.Ettn)
 	if err != nil {
 		log.Fatalf("GetInvoice: %v", err)
 	}
 	fmt.Printf("Genel toplam: %.2f TL, ödenecek: %.2f TL\n", detail.Totals.GrandTotal, detail.Totals.PayableAmount)
 
-	html, err := client.GetDocumentHTML(ctx, target.Ettn, fatura.ApprovalNotApproved)
+	html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)
 	if err != nil {
 		log.Fatalf("GetDocumentHTML: %v", err)
 	}
 	fmt.Printf("HTML uzunluğu: %d bayt\n", len(html))
 
-	packageBytes, err := client.DownloadDocument(ctx, target.Ettn, fatura.ApprovalNotApproved, document.Invoice)
+	packageBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.Invoice)
 	if err != nil {
 		log.Fatalf("DownloadDocument: %v", err)
 	}
 	fmt.Printf("İndirilen paket: %d bayt (ZIP)\n", len(packageBytes))
 
-	preview := map[string]any{"ettn": target.Ettn, "tur": target.DocumentType}
+	preview := map[string]any{"ettn": created.Ettn, "belgeNo": created.DocumentNumber}
 	encoded, _ := json.MarshalIndent(preview, "", "  ")
 	fmt.Println(string(encoded))
 }

@@ -87,6 +87,24 @@ var documentCommands = map[string]bool{
 	cmdInvoiceHTML.Name: true,
 }
 
+// retryableCommands, ağ hatası veya HTTP 5xx durumunda güvenle yeniden
+// denenebilecek salt okunur komutlardır. Oluşturma, silme, imzalama, talep
+// oluşturma/yanıtlama gibi mutasyonlar burada bilinçli olarak yoktur; onlar
+// her zaman en fazla bir kez gönderilir.
+var retryableCommands = map[string]bool{
+	cmdDraftList.Name:          true,
+	cmdIncomingList.Name:       true,
+	cmdDraftGet.Name:           true,
+	cmdProducerReceiptGet.Name: true,
+	cmdSelfEmployedGet.Name:    true,
+	cmdInvoiceHTML.Name:        true,
+	cmdUserGet.Name:            true,
+	cmdRecipientLookup.Name:    true,
+	cmdRequestList.Name:        true,
+	cmdSMSPhoneQuery.Name:      true,
+	downloadCommand:            true,
+}
+
 var failureMarkerPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(^|[^\p{L}])hata`),
 	regexp.MustCompile(`(?i)sorun var`),

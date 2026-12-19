@@ -9,12 +9,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ugurkorkmaz/fatura/entity"
+	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
-// CreateDraft, portalda yeni bir taslak belge oluşturur. model şu tiplerden
-// biri olmalıdır:
+// CreateDraft, portalda yeni bir taslak belge oluşturur ve portalın atadığı
+// ETTN'yi çözer. model şu tiplerden biri olmalıdır:
 //
 //   - *entity.Invoice (veya entity.Invoice)
 //   - *entity.ProducerReceipt (veya entity.ProducerReceipt)
@@ -22,70 +24,247 @@ import (
 //
 // Girdi portala gönderilmeden önce doğrulanır ve tutarlar kuruş
 // hassasiyetinde hesaplanır. Portal ETTN'yi kendisi üretir; payload'da
-// ETTN/UUID gönderilmez. Oluşan taslağın ETTN'sini bulmak için ListDrafts
-// kullanın.
+// ETTN/UUID gönderilmez. Bu yüzden oluşturma öncesi ve sonrası taslak listesi
+// alınır ve yeni kayıt anlık görüntü farkıyla bulunur. Aynı istemci üzerinden
+// gelen eşzamanlı oluşturmalar sıraya sokulur.
 //
-// Bu çağrı asla otomatik tekrar denenmez; ağ hatasında taslak oluşmuş
-// olabilir. Tekrar göndermeden önce portalı kontrol edin.
-func (c *Client) CreateDraft(ctx context.Context, model any) error {
-	var (
-		cmd     gibCommand
-		payload map[string]any
-		err     error
-	)
-	switch v := model.(type) {
-	case *entity.Invoice:
-		if v == nil {
-			return errors.New("fatura: invoice is required")
-		}
-		cmd = cmdInvoiceCreate
-		payload, err = v.PortalPayload()
-	case entity.Invoice:
-		cmd = cmdInvoiceCreate
-		payload, err = v.PortalPayload()
-	case *entity.ProducerReceipt:
-		if v == nil {
-			return errors.New("fatura: producer receipt is required")
-		}
-		cmd = cmdProducerReceiptCreate
-		payload, err = v.PortalPayload()
-	case entity.ProducerReceipt:
-		cmd = cmdProducerReceiptCreate
-		payload, err = v.PortalPayload()
-	case *entity.SelfEmployedReceipt:
-		if v == nil {
-			return errors.New("fatura: self-employed receipt is required")
-		}
-		cmd = cmdSelfEmployedCreate
-		payload, err = v.PortalPayload()
-	case entity.SelfEmployedReceipt:
-		cmd = cmdSelfEmployedCreate
-		payload, err = v.PortalPayload()
-	default:
-		return fmt.Errorf("%w: %T", ErrUnsupportedModel, model)
-	}
+// Oluşturma komutu (mutasyon) ASLA otomatik tekrar denenmez; ağ hatasında
+// taslak oluşmuş olabilir. Fark tek bir kayda inmezse belge büyük olasılıkla
+// oluşmuştur ve *AmbiguousResultError (errors.Is(err, ErrAmbiguousResult))
+// döner; tekrar denemek yerine Candidates/ListDrafts üzerinden kontrol edin.
+func (c *Client) CreateDraft(ctx context.Context, model any) (*entity.CreatedDocument, error) {
+	spec, err := buildCreateSpec(model)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = c.runCommand(ctx, cmd, payload)
-	return err
+	return c.createAndResolve(ctx, spec)
 }
 
 // CreateInvoice, CreateDraft'ın faturalar için tip güvenli kısayoludur.
-func (c *Client) CreateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+func (c *Client) CreateInvoice(ctx context.Context, invoice *entity.Invoice) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, invoice)
 }
 
 // CreateProducerReceipt, CreateDraft'ın müstahsil makbuzları için tip
 // güvenli kısayoludur.
-func (c *Client) CreateProducerReceipt(ctx context.Context, receipt *entity.ProducerReceipt) error {
+func (c *Client) CreateProducerReceipt(ctx context.Context, receipt *entity.ProducerReceipt) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, receipt)
 }
 
 // CreateSelfEmployedReceipt, CreateDraft'ın serbest meslek makbuzları için
 // tip güvenli kısayoludur.
-func (c *Client) CreateSelfEmployedReceipt(ctx context.Context, receipt *entity.SelfEmployedReceipt) error {
+func (c *Client) CreateSelfEmployedReceipt(ctx context.Context, receipt *entity.SelfEmployedReceipt) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, receipt)
+}
+
+type createHint struct {
+	BuyerTaxOrIdentityNumber string
+	BuyerName                string
+	Date                     string
+}
+
+type createSpec struct {
+	cmd      gibCommand
+	payload  map[string]any
+	dateText string
+	hint     createHint
+	listOpts []ListOption
+}
+
+func buildCreateSpec(model any) (createSpec, error) {
+	switch v := model.(type) {
+	case *entity.Invoice:
+		if v == nil {
+			return createSpec{}, errors.New("fatura: invoice is required")
+		}
+		payload, err := v.PortalPayload()
+		if err != nil {
+			return createSpec{}, err
+		}
+		date := payloadString(payload, "faturaTarihi")
+		return createSpec{
+			cmd:      cmdInvoiceCreate,
+			payload:  payload,
+			dateText: date,
+			hint: createHint{
+				BuyerTaxOrIdentityNumber: v.Buyer.TaxOrIdentityNumber,
+				BuyerName:                buyerNameHint(v.Buyer.Title, v.Buyer.FirstName, v.Buyer.LastName),
+				Date:                     date,
+			},
+		}, nil
+	case entity.Invoice:
+		return buildCreateSpec(&v)
+	case *entity.ProducerReceipt:
+		if v == nil {
+			return createSpec{}, errors.New("fatura: producer receipt is required")
+		}
+		payload, err := v.PortalPayload()
+		if err != nil {
+			return createSpec{}, err
+		}
+		date := payloadString(payload, "tarih")
+		return createSpec{
+			cmd:      cmdProducerReceiptCreate,
+			payload:  payload,
+			dateText: date,
+			hint: createHint{
+				BuyerTaxOrIdentityNumber: v.Producer.TaxOrIdentityNumber,
+				BuyerName:                joinName(v.Producer.FirstName, v.Producer.LastName),
+				Date:                     date,
+			},
+			listOpts: []ListOption{
+				WithHangiTip(HangiTipBuyuk),
+				WithDocumentType(document.ProducerReceipt),
+			},
+		}, nil
+	case entity.ProducerReceipt:
+		return buildCreateSpec(&v)
+	case *entity.SelfEmployedReceipt:
+		if v == nil {
+			return createSpec{}, errors.New("fatura: self-employed receipt is required")
+		}
+		payload, err := v.PortalPayload()
+		if err != nil {
+			return createSpec{}, err
+		}
+		date := payloadString(payload, "tarih")
+		return createSpec{
+			cmd:      cmdSelfEmployedCreate,
+			payload:  payload,
+			dateText: date,
+			hint: createHint{
+				BuyerTaxOrIdentityNumber: v.Payer.TaxOrIdentityNumber,
+				// Liste satırındaki ad alanı SMM'de ad + soyad birleşimidir;
+				// ünvan değildir.
+				BuyerName: joinName(v.Payer.FirstName, v.Payer.LastName),
+				Date:      date,
+			},
+			listOpts: []ListOption{
+				WithHangiTip(HangiTipBuyuk),
+				WithDocumentType(document.SelfEmployedReceipt),
+			},
+		}, nil
+	case entity.SelfEmployedReceipt:
+		return buildCreateSpec(&v)
+	default:
+		return createSpec{}, fmt.Errorf("%w: %T", ErrUnsupportedModel, model)
+	}
+}
+
+func payloadString(payload map[string]any, key string) string {
+	if value, ok := payload[key].(string); ok {
+		return value
+	}
+	return ""
+}
+
+func buyerNameHint(title, firstName, lastName string) string {
+	if trimmed := strings.TrimSpace(title); trimmed != "" {
+		return trimmed
+	}
+	return joinName(firstName, lastName)
+}
+
+func joinName(firstName, lastName string) string {
+	return strings.TrimSpace(strings.TrimSpace(firstName) + " " + strings.TrimSpace(lastName))
+}
+
+func (c *Client) createAndResolve(ctx context.Context, spec createSpec) (*entity.CreatedDocument, error) {
+	release, err := c.acquireCreateLock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
+	day, err := time.ParseInLocation("02/01/2006", spec.dateText, time.Local)
+	if err != nil {
+		return nil, &APIError{
+			Op:       "CreateDraft",
+			Command:  spec.cmd.Name,
+			PageName: spec.cmd.Page,
+			Message:  "belge tarihi çözümlenemedi: " + spec.dateText,
+			Err:      err,
+		}
+	}
+
+	beforeDocs, err := c.ListDrafts(ctx, day, day, spec.listOpts...)
+	if err != nil {
+		return nil, err
+	}
+	before := make(map[string]struct{}, len(beforeDocs))
+	for _, doc := range beforeDocs {
+		before[doc.Ettn] = struct{}{}
+	}
+
+	if _, err := c.runCommand(ctx, spec.cmd, spec.payload); err != nil {
+		return nil, err
+	}
+
+	afterDocs, err := c.ListDrafts(ctx, day, day, spec.listOpts...)
+	if err != nil {
+		return nil, &AmbiguousResultError{
+			Command: spec.cmd.Name,
+			Message: "belge oluşturma isteği kabul edildi ancak ETTN'yi doğrulamak için liste alınamadı; " +
+				"belge portalda oluşmuş olabilir. Tekrar oluşturmadan önce ListDrafts ile kontrol edin.",
+			Cause: err,
+		}
+	}
+	return resolveCreatedDocument(spec, before, afterDocs)
+}
+
+func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after []entity.Document) (*entity.CreatedDocument, error) {
+	created := make([]entity.Document, 0, len(after))
+	for _, row := range after {
+		if _, existed := before[row.Ettn]; !existed {
+			created = append(created, row)
+		}
+	}
+	if len(created) == 1 {
+		return createdDocumentFromRow(created[0], spec.dateText), nil
+	}
+	if len(created) == 0 {
+		return nil, &AmbiguousResultError{
+			Command: spec.cmd.Name,
+			Message: "Belge oluşturulmuş olabilir ancak ETTN tekil olarak belirlenemedi: " +
+				"listede yeni kayıt bulunamadı (portal listeyi gecikmeli güncelliyor olabilir). " +
+				"Yanlış ETTN dönmemek için işlem durduruldu; tekrar oluşturmayın, ListDrafts ile kontrol edin.",
+			Candidates: append([]entity.Document(nil), after...),
+		}
+	}
+
+	narrowed := make([]entity.Document, 0, len(created))
+	for _, row := range created {
+		if row.BuyerTaxOrIdentityNumber == spec.hint.BuyerTaxOrIdentityNumber &&
+			row.Date == spec.hint.Date &&
+			(row.BuyerName == "" || spec.hint.BuyerName == "" || row.BuyerName == spec.hint.BuyerName) {
+			narrowed = append(narrowed, row)
+		}
+	}
+	if len(narrowed) == 1 {
+		return createdDocumentFromRow(narrowed[0], spec.dateText), nil
+	}
+	return nil, &AmbiguousResultError{
+		Command: spec.cmd.Name,
+		Message: fmt.Sprintf(
+			"Belge oluşturulmuş olabilir ancak ETTN tekil olarak belirlenemedi: %d yeni kayıt bulundu. "+
+				"Yanlış ETTN dönmemek için işlem durduruldu; tekrar oluşturmayın, adayları inceleyin.",
+			len(created),
+		),
+		Candidates: created,
+	}
+}
+
+func createdDocumentFromRow(row entity.Document, fallbackDate string) *entity.CreatedDocument {
+	date := row.Date
+	if date == "" {
+		date = fallbackDate
+	}
+	return &entity.CreatedDocument{
+		Ettn:           row.Ettn,
+		DocumentNumber: row.DocumentNumber,
+		Date:           date,
+		ApprovalStatus: row.ApprovalStatus,
+	}
 }
 
 // DeleteDrafts, listeden alınan taslak belgeleri portalda siler. Portal silme
@@ -140,6 +319,41 @@ func (c *Client) DeleteDrafts(ctx context.Context, docs []entity.Document, expla
 }
 
 var deleteCountPattern = regexp.MustCompile(`^\s*(\d+)\s+fatura`)
+
+// CancelDraft, belirtilen tarihteki taslak listesinden ETTN'yi bulup
+// Onaylanmadı durumundaki taslağı siler. Tarih verilmezse bugün aranır;
+// dünkü/eski bir taslak için ilgili günü geçin. Portal silme için liste
+// satırının tamamını beklediği için bu kolaylık yöntemi listeyi kendisi çeker.
+func (c *Client) CancelDraft(ctx context.Context, ettn, reason string, date ...time.Time) error {
+	ettn = strings.TrimSpace(ettn)
+	if ettn == "" {
+		return errors.New("fatura: ettn is required")
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "Yanlış İşlem"
+	}
+	day := time.Now()
+	if len(date) > 0 && !date[0].IsZero() {
+		day = date[0]
+	}
+	day = time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	docs, err := c.ListDrafts(ctx, day, day)
+	if err != nil {
+		return err
+	}
+	for _, doc := range docs {
+		if doc.Ettn == ettn {
+			return c.DeleteDrafts(ctx, []entity.Document{doc}, reason)
+		}
+	}
+	return &entity.ValidationError{
+		Message: "Silinecek taslak aranan tarihte bulunamadı: " + ettn,
+		Issues: []entity.ValidationIssue{{
+			Path:    "ettn",
+			Message: "Bulunamayan ETTN: " + ettn + " (tarih: " + day.Format("02/01/2006") + ")",
+		}},
+	}
+}
 
 // GetSMSPhone, portalda kayıtlı SMS onay telefon numarasını döner.
 func (c *Client) GetSMSPhone(ctx context.Context) (string, error) {

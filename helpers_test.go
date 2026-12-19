@@ -2,6 +2,7 @@ package fatura
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -146,4 +147,95 @@ func assertKeys(t *testing.T, label string, obj map[string]any, want ...string) 
 			t.Errorf("%s missing key %q; got %v", label, key, obj)
 		}
 	}
+}
+
+type createTestState struct {
+	mu          sync.Mutex
+	docs        []map[string]any
+	seq         int
+	createDelay time.Duration
+}
+
+func (s *createTestState) snapshot() []map[string]any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]map[string]any, len(s.docs))
+	for i, doc := range s.docs {
+		copyDoc := make(map[string]any, len(doc))
+		for k, v := range doc {
+			copyDoc[k] = v
+		}
+		out[i] = copyDoc
+	}
+	return out
+}
+
+func (s *createTestState) appendCreated(cmd string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seq++
+	seq := s.seq
+	row := map[string]any{
+		"ettn":              fmt.Sprintf("11111111-1111-4111-8111-%012d", seq),
+		"belgeNumarasi":     fmt.Sprintf("DOC-%d", seq),
+		"aliciVknTckn":      "11111111111",
+		"aliciUnvanAdSoyad": "Ali Yılmaz",
+		"belgeTarihi":       "05-09-2026",
+		"belgeTuru":         "FATURA",
+		"onayDurumu":        "Onaylanmadı",
+	}
+	switch cmd {
+	case "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR":
+		row["aliciVknTckn"] = "11111111111"
+		row["aliciUnvanAdSoyad"] = ""
+		row["belgeTuru"] = "MÜSTAHSİL MAKBUZU"
+		row["belgeNumarasi"] = fmt.Sprintf("MM-%d", seq)
+	case "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR":
+		row["aliciVknTckn"] = "1111111111"
+		row["aliciUnvanAdSoyad"] = ""
+		row["belgeTuru"] = "SERBEST MESLEK MAKBUZU"
+		row["belgeNumarasi"] = fmt.Sprintf("SMM-%d", seq)
+	case "EARSIV_PORTAL_FATURA_OLUSTUR":
+		row["belgeNumarasi"] = fmt.Sprintf("INV-%d", seq)
+	}
+	s.docs = append(s.docs, row)
+}
+
+func defaultCreateReply(cmd string) (int, string, []byte) {
+	switch cmd {
+	case "EARSIV_PORTAL_FATURA_OLUSTUR":
+		return dispatchOK("Faturanız başarıyla oluşturulmuştur. Düzenlenen Belgeler menüsünden faturanıza ulaşabilirsiniz.")
+	case "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR":
+		return dispatchOK("Müstahsil Makbuzunuz başarıyla oluşturulmuştur")
+	case "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR":
+		return dispatchOK("Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur")
+	default:
+		return dispatchOK("")
+	}
+}
+
+func newCreateTestPortal(t *testing.T, reply func(cmd string) (int, string, []byte), delay time.Duration) (*Client, *testPortal, *createTestState) {
+	t.Helper()
+	state := &createTestState{createDelay: delay}
+	if reply == nil {
+		reply = defaultCreateReply
+	}
+	client, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		cmd := rec.Form.Get("cmd")
+		if cmd == "EARSIV_PORTAL_TASLAKLARI_GETIR" {
+			return dispatchOK(state.snapshot())
+		}
+		if cmd == "EARSIV_PORTAL_FATURA_OLUSTUR" ||
+			cmd == "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR" ||
+			cmd == "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR" {
+			if state.createDelay > 0 {
+				time.Sleep(state.createDelay)
+			}
+			status, ctype, body := reply(cmd)
+			state.appendCreated(cmd)
+			return status, ctype, body
+		}
+		return dispatchError("unexpected cmd: " + cmd)
+	})
+	return client, portal, state
 }

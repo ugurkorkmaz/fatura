@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ugurkorkmaz/fatura/entity"
 )
@@ -50,27 +51,44 @@ func minimalSMM() *entity.SelfEmployedReceipt {
 	}
 }
 
-func TestCreateDraftSendsComputedPayloadWithoutIdentifiers(t *testing.T) {
-	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
-		cmd := rec.Form.Get("cmd")
-		switch cmd {
-		case "EARSIV_PORTAL_FATURA_OLUSTUR":
-			return dispatchOK("Faturanız başarıyla oluşturulmuştur. Düzenlenen Belgeler menüsünden faturanıza ulaşabilirsiniz.")
-		case "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR":
-			return dispatchOK("Müstahsil Makbuzunuz başarıyla oluşturulmuştur")
-		case "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR":
-			return dispatchOK("Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur")
-		default:
-			return dispatchError("unexpected")
+func findCreateRequest(t *testing.T, portal *testPortal, cmdName string) recordedRequest {
+	t.Helper()
+	var found recordedRequest
+	for i := 0; i < portal.count(); i++ {
+		rec := portal.request(i)
+		if rec.Form.Get("cmd") == cmdName {
+			found = rec
 		}
-	})
-	client := NewClient(WithBaseURL(portal.URL))
-	client.setToken("tok")
+	}
+	if found.Form == nil {
+		t.Fatalf("request for command %s not found", cmdName)
+	}
+	return found
+}
 
-	if err := client.CreateInvoice(context.Background(), minimalInvoice()); err != nil {
+func TestCreateDraftSendsComputedPayloadAndResolvesETTN(t *testing.T) {
+	client, portal, _ := newCreateTestPortal(t, nil, 0)
+
+	created, err := client.CreateInvoice(context.Background(), minimalInvoice())
+	if err != nil {
 		t.Fatalf("CreateInvoice: %v", err)
 	}
-	cmd, page, jp := dispatchForm(t, portal.last())
+	assertEqual(t, "created ettn", created.Ettn, "11111111-1111-4111-8111-000000000001")
+	assertEqual(t, "created documentNumber", created.DocumentNumber, "INV-1")
+	assertEqual(t, "created date", created.Date, "05/09/2026")
+	assertEqual(t, "created approval", created.ApprovalStatus, "Onaylanmadı")
+	if portal.count() != 3 {
+		t.Fatalf("create should make before-list + create + after-list (3 requests), got %d", portal.count())
+	}
+	// Sıra: liste -> oluştur -> liste
+	if portal.request(0).Form.Get("cmd") != "EARSIV_PORTAL_TASLAKLARI_GETIR" ||
+		portal.request(1).Form.Get("cmd") != "EARSIV_PORTAL_FATURA_OLUSTUR" ||
+		portal.request(2).Form.Get("cmd") != "EARSIV_PORTAL_TASLAKLARI_GETIR" {
+		t.Errorf("unexpected request sequence: %q, %q, %q",
+			portal.request(0).Form.Get("cmd"), portal.request(1).Form.Get("cmd"), portal.request(2).Form.Get("cmd"))
+	}
+	createRec := findCreateRequest(t, portal, "EARSIV_PORTAL_FATURA_OLUSTUR")
+	cmd, page, jp := dispatchForm(t, createRec)
 	assertEqual(t, "invoice cmd", cmd, "EARSIV_PORTAL_FATURA_OLUSTUR")
 	assertEqual(t, "invoice page", page, "RG_BASITFATURA")
 	var invoicePayload map[string]any
@@ -87,14 +105,19 @@ func TestCreateDraftSendsComputedPayloadWithoutIdentifiers(t *testing.T) {
 	assertEqual(t, "genel", invoicePayload["vergilerDahilToplamTutar"], "240.00")
 
 	// Değer (pointer olmayan) model de kabul edilmelidir.
-	if err := client.CreateDraft(context.Background(), *minimalInvoice()); err != nil {
+	created2, err := client.CreateDraft(context.Background(), *minimalInvoice())
+	if err != nil {
 		t.Fatalf("CreateDraft value: %v", err)
 	}
+	assertEqual(t, "created2 documentNumber", created2.DocumentNumber, "INV-2")
 
-	if err := client.CreateProducerReceipt(context.Background(), minimalProducer()); err != nil {
+	created3, err := client.CreateProducerReceipt(context.Background(), minimalProducer())
+	if err != nil {
 		t.Fatalf("CreateProducerReceipt: %v", err)
 	}
-	cmd, page, jp = dispatchForm(t, portal.last())
+	assertEqual(t, "created3 documentNumber", created3.DocumentNumber, "MM-3")
+	producerRec := findCreateRequest(t, portal, "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR")
+	cmd, page, jp = dispatchForm(t, producerRec)
 	assertEqual(t, "producer cmd", cmd, "EARSIV_PORTAL_MUSTAHSIL_OLUSTUR")
 	assertEqual(t, "producer page", page, "RG_MUSTAHSIL")
 	var producerPayload map[string]any
@@ -109,10 +132,13 @@ func TestCreateDraftSendsComputedPayloadWithoutIdentifiers(t *testing.T) {
 	assertEqual(t, "producer total", producerPayload["malhizmetToplamTutari"], "1200.00")
 	assertEqual(t, "producer payable", producerPayload["odenecekTutar"], "1176.00")
 
-	if err := client.CreateSelfEmployedReceipt(context.Background(), minimalSMM()); err != nil {
+	created4, err := client.CreateSelfEmployedReceipt(context.Background(), minimalSMM())
+	if err != nil {
 		t.Fatalf("CreateSelfEmployedReceipt: %v", err)
 	}
-	cmd, page, jp = dispatchForm(t, portal.last())
+	assertEqual(t, "created4 documentNumber", created4.DocumentNumber, "SMM-4")
+	smmRec := findCreateRequest(t, portal, "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR")
+	cmd, page, jp = dispatchForm(t, smmRec)
 	assertEqual(t, "smm cmd", cmd, "EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR")
 	assertEqual(t, "smm page", page, "RG_SERBEST")
 	var smmPayload map[string]any
@@ -143,7 +169,7 @@ func TestCreateDraftValidationStopsBeforeNetwork(t *testing.T) {
 	client.setToken("tok")
 
 	invalid := &entity.Invoice{Currency: "EUR", Buyer: entity.Buyer{TaxOrIdentityNumber: "123"}}
-	err := client.CreateInvoice(context.Background(), invalid)
+	_, err := client.CreateInvoice(context.Background(), invalid)
 	if err == nil {
 		t.Fatal("expected validation error")
 	}
@@ -158,16 +184,16 @@ func TestCreateDraftValidationStopsBeforeNetwork(t *testing.T) {
 		t.Errorf("invalid input hit network %d times", portal.count())
 	}
 
-	if err := client.CreateDraft(context.Background(), "not-a-model"); !errors.Is(err, ErrUnsupportedModel) {
+	if _, err := client.CreateDraft(context.Background(), "not-a-model"); !errors.Is(err, ErrUnsupportedModel) {
 		t.Errorf("expected ErrUnsupportedModel, got %v", err)
 	}
-	if err := client.CreateDraft(context.Background(), (*entity.Invoice)(nil)); err == nil {
+	if _, err := client.CreateDraft(context.Background(), (*entity.Invoice)(nil)); err == nil {
 		t.Fatal("expected nil invoice error")
 	}
-	if err := client.CreateDraft(context.Background(), (*entity.ProducerReceipt)(nil)); err == nil {
+	if _, err := client.CreateDraft(context.Background(), (*entity.ProducerReceipt)(nil)); err == nil {
 		t.Fatal("expected nil producer error")
 	}
-	if err := client.CreateDraft(context.Background(), (*entity.SelfEmployedReceipt)(nil)); err == nil {
+	if _, err := client.CreateDraft(context.Background(), (*entity.SelfEmployedReceipt)(nil)); err == nil {
 		t.Fatal("expected nil smm error")
 	}
 	if portal.count() != 0 {
@@ -406,5 +432,46 @@ func TestSignDraftsWithHSMPayloadAndErrors(t *testing.T) {
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) || !strings.Contains(apiErr.Message, "yetkiniz yok") {
 		t.Fatalf("unexpected error: %#v", err)
+	}
+}
+
+func TestCancelDraftFindsSummaryByETTN(t *testing.T) {
+	fixtureDocs := fixtureDocuments(t)
+	target := fixtureDocs[0]
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		switch rec.Form.Get("cmd") {
+		case "EARSIV_PORTAL_TASLAKLARI_GETIR":
+			return dispatchOK(json.RawMessage(mustJSON(fixtureDocs)))
+		case "EARSIV_PORTAL_FATURA_SIL":
+			return dispatchOK("1 fatura başarıyla silindi.")
+		default:
+			return dispatchError("unexpected")
+		}
+	})
+	client := NewClient(WithBaseURL(portal.URL))
+	client.setToken("tok")
+	day := time.Date(2026, 9, 3, 12, 30, 0, 0, time.UTC)
+	if err := client.CancelDraft(context.Background(), target.Ettn, "test silme", day); err != nil {
+		t.Fatalf("CancelDraft: %v", err)
+	}
+	last := portal.last()
+	if last.Form.Get("cmd") != "EARSIV_PORTAL_FATURA_SIL" {
+		t.Errorf("last cmd = %q", last.Form.Get("cmd"))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(last.Form.Get("jp")), &payload); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "aciklama", payload["aciklama"], "test silme")
+
+	// Bulunamayan ETTN doğrulama hatası döner ve silme isteği atmaz.
+	before := portal.count()
+	err := client.CancelDraft(context.Background(), "missing-ettn", "x", day)
+	var verr *entity.ValidationError
+	if !errors.As(err, &verr) {
+		t.Fatalf("expected ValidationError, got %T: %v", err, err)
+	}
+	if portal.count() != before+1 {
+		t.Errorf("only list request expected, got delta %d", portal.count()-before)
 	}
 }

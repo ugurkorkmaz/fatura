@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ugurkorkmaz/fatura/entity"
 )
 
 var (
@@ -25,7 +27,43 @@ var (
 	// ErrPortalDefect, portalın kendi iç hatasını (ör. HTML gösterimindeki
 	// Java istisnası) bildirdiğinde APIError ile birlikte döner.
 	ErrPortalDefect = errors.New("fatura: portal defect")
+
+	// ErrAmbiguousResult, oluşturma isteği başarılı görünmesine rağmen yeni
+	// belgenin ETTN'si liste farkından tekil olarak belirlenemediğinde döner.
+	// Belge portalda büyük olasılıkla oluşmuştur; isteği tekrar göndermeyin.
+	ErrAmbiguousResult = errors.New("fatura: ambiguous result")
 )
+
+// AmbiguousResultError, belge oluşturulduktan sonra ETTN'nin anlık görüntü
+// farkından tekil olarak çözülemediği durumu taşır. Belge portalda büyük
+// olasılıkla oluşmuştur; tekrar Create çağırmak mükerrer belge üretebilir.
+// Candidates, portal listesinden gelen aday satırlardır.
+type AmbiguousResultError struct {
+	Command    string
+	Message    string
+	Candidates []entity.Document
+	Cause      error
+}
+
+func (e *AmbiguousResultError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	if e.Message != "" {
+		return e.Message
+	}
+	return "fatura: belge oluşturuldu ancak ETTN tekil olarak belirlenemedi"
+}
+
+func (e *AmbiguousResultError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	if e.Cause != nil {
+		return errors.Join(ErrAmbiguousResult, e.Cause)
+	}
+	return ErrAmbiguousResult
+}
 
 // Message, portalın hata yanıtındaki mesaj satırıdır.
 type Message struct {
@@ -247,7 +285,9 @@ func (c *Client) envelopeError(cmd gibCommand, env *apiEnvelope, body []byte) *A
 
 func isSessionErrorText(text string) bool {
 	lower := strings.ToLower(text)
-	return strings.Contains(lower, "oturum") || strings.Contains(lower, "session")
+	return strings.Contains(lower, "oturum") ||
+		strings.Contains(lower, "session") ||
+		strings.Contains(lower, "zaman aşımına uğradı")
 }
 
 // rawMessageText, bir JSON alanının anlamlı metin değerini döner. null,

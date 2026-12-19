@@ -316,7 +316,7 @@ func (c *Client) downloadRaw(ctx context.Context, ettn, belgeTip, onayDurumu str
 	query.Set("belgeTip", belgeTip)
 	query.Set("onayDurumu", onayDurumu)
 	query.Set("cmd", downloadCommand)
-	return c.request(ctx, http.MethodGet, pathDownload, query, nil, "", "*/*", "DownloadDocument", downloadCommand, "")
+	return c.request(ctx, http.MethodGet, pathDownload, query, nil, "", "*/*", "DownloadDocument", downloadCommand, "", true)
 }
 
 func validateApprovalStatus(status string) error {

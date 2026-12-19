@@ -92,7 +92,7 @@ func main() {
     defer func() { _ = client.Logout(ctx) }()
 
     now := time.Now()
-    err := client.CreateInvoice(ctx, &entity.Invoice{
+    created, err := client.CreateInvoice(ctx, &entity.Invoice{
         Date: now.Format("02/01/2006"),
         Time: now.Format("15:04:05"),
         Buyer: entity.Buyer{
@@ -116,22 +116,11 @@ func main() {
     if err != nil {
         log.Fatalf("fatura oluşturulamadı: %v", err)
     }
+    // CreateInvoice, portalın atadığı ETTN'yi anlık görüntü farkıyla çözer.
+    fmt.Printf("ETTN: %s, belge no: %s, tarih: %s, durum: %s\n",
+        created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
-    // Portal oluşturma yanıtında ETTN döndürmez; oluşan kaydı listeden bulun.
-    day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-    docs, err := client.ListDrafts(ctx, day, day)
-    if err != nil {
-        log.Fatalf("liste alınamadı: %v", err)
-    }
-    if len(docs) == 0 {
-        log.Fatal("oluşturulan taslak listede görünmüyor (portal listeyi gecikmeli güncelleyebilir)")
-    }
-
-    target := docs[len(docs)-1]
-    fmt.Printf("ETTN: %s, belge no: %s, tür: %s, durum: %s\n",
-        target.Ettn, target.DocumentNumber, target.DocumentType, target.ApprovalStatus)
-
-    detail, err := client.GetInvoice(ctx, target.Ettn)
+    detail, err := client.GetInvoice(ctx, created.Ettn)
     if err != nil {
         log.Fatal(err)
     }
@@ -139,14 +128,14 @@ func main() {
         detail.Totals.TaxBase, detail.Totals.CalculatedVAT,
         detail.Totals.GrandTotal, detail.Totals.PayableAmount)
 
-    html, err := client.GetDocumentHTML(ctx, target.Ettn, fatura.ApprovalNotApproved)
+    html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)
     if err != nil {
         log.Fatal(err)
     }
     fmt.Println("HTML uzunluğu:", len(html))
 
     zipBytes, err := client.DownloadDocument(
-        ctx, target.Ettn, fatura.ApprovalNotApproved, document.Invoice,
+        ctx, created.Ettn, created.ApprovalStatus, document.Invoice,
     )
     if err != nil {
         log.Fatal(err)
@@ -178,12 +167,30 @@ Kullanılabilir seçenekler:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Ortamı seçer (`NewClient` için; `NewTestClient` zaten test ortamını seçer). |
 | `WithTimeout(d time.Duration)` | Her isteğe uygulanan zaman aşımı. |
+| `WithRetry(attempts int, backoff time.Duration)` | Yalnızca salt okunur istekler için yeniden deneme sayısı ve ilk bekleme süresi (varsayılan: 3 deneme, 500 ms, her denemede iki katı). |
 | `WithHTTPClient(*http.Client)` | Kendi HTTP istemcinizi (proxy, TLS ayarı, taşıma) vermenizi sağlar. |
 | `WithBaseURL(string)` | Portal adresini değiştirir; test sunucuları ve `httptest` için kullanışlıdır. |
-| `WithUserAgent(string)` | İsteklerdeki `User-Agent` değeri. |
+| `WithUserAgent(string)` | İsteklerdeki `User-Agent` değeri (varsayılan: tarayıcı benzeri `DefaultUserAgent`). |
 
 İstemci eşzamanlı kullanıma uygundur; token kilit altında saklanır. Tüm ağ
 metotları ilk parametre olarak `context.Context` alır.
+
+### Yeniden deneme politikası
+
+- `Login`, `GetTestCredentials`, listeleme, detay okuma, HTML görüntüsü,
+  kullanıcı/alıcı sorgusu, talep listesi, telefon sorgusu ve belge indirme gibi
+  salt okunur istekler ağ hatası veya HTTP 5xx durumunda üstel geri çekilmeyle
+  yeniden denenir.
+- Oluşturma, silme, imzalama, talep oluşturma/yanıtlama gibi mutasyonlar bu
+  ayardan bağımsız olarak **her zaman en fazla bir kez** gönderilir; mükerrer
+  hukuki belge riski yoktur.
+- Portalın HTTP 200 ile döndürdüğü iş kuralı hataları (ör. yoğunluk
+  `Hata kodu: 4`) otomatik yeniden denenmez; çağıran karar verir.
+- Oturumun açıkça zaman aşımına uğradığı metinler `ErrSessionExpired` ile
+  sonuçlanır ve yerel token temizlenir. `"Bu işlem için yetkiniz yok"` gibi
+  kalıcı yetki redleri token'ı silmez.
+- Ağ hatalarındaki URL'lerde bulunabilecek `token` değeri hata metinlerinde
+  maskelenir; token günlüklere sızmaz.
 
 ### Giriş ve çıkış
 
@@ -254,26 +261,44 @@ invoice := &entity.Invoice{
     }},
 }
 
-if err := client.CreateInvoice(ctx, invoice); err != nil {
+created, err := client.CreateInvoice(ctx, invoice)
+if err != nil {
+    var ambiguous *fatura.AmbiguousResultError
+    if errors.As(err, &ambiguous) {
+        // Belge oluşmuş olabilir; tekrar oluşturmayın, adayları inceleyin:
+        log.Printf("belirsiz sonuç, aday sayısı: %d", len(ambiguous.Candidates))
+    }
     log.Fatal(err)
 }
+fmt.Printf("oluşan belge: ettn=%s belgeNo=%s tarih=%s durum=%s\n",
+    created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 ```
 
 `CreateInvoice` / `CreateProducerReceipt` / `CreateSelfEmployedReceipt`,
 `CreateDraft`'ın tip güvenli kısayollarıdır. `CreateDraft` pointer veya değer
 olarak `entity.Invoice`, `entity.ProducerReceipt`,
-`entity.SelfEmployedReceipt` kabul eder:
+`entity.SelfEmployedReceipt` kabul eder ve oluşan belgenin
+`*entity.CreatedDocument` özetini döner:
 
 ```go
-err := client.CreateDraft(ctx, invoice)            // *entity.Invoice
-err = client.CreateDraft(ctx, *invoice)            // entity.Invoice
-err = client.CreateDraft(ctx, producerReceipt)     // *entity.ProducerReceipt
-err = client.CreateDraft(ctx, selfEmployedReceipt) // *entity.SelfEmployedReceipt
+created, err := client.CreateDraft(ctx, invoice)            // *entity.Invoice
+created, err = client.CreateDraft(ctx, *invoice)            // entity.Invoice
+created, err = client.CreateDraft(ctx, producerReceipt)     // *entity.ProducerReceipt
+created, err = client.CreateDraft(ctx, selfEmployedReceipt) // *entity.SelfEmployedReceipt
 ```
 
 > Portal ETTN'yi kendisi üretir ve istemcinin gönderdiği ETTN/UUID'yi
 > reddeder. Bu yüzden oluşturma modellerinde ETTN/UUID alanı yoktur.
-> Oluşan belgenin ETTN'sini `ListDrafts` sonucundan alırsınız.
+> Kütüphane oluşturma öncesi ve sonrası taslak listesini alıp yeni kaydı
+> anlık görüntü farkıyla bulur; `CreatedDocument` içinde `Ettn`,
+> `DocumentNumber`, `Date` ve `ApprovalStatus` döner.
+>
+> Aynı `Client` üzerinden gelen eşzamanlı oluşturmalar sıraya sokulur. Fark
+> tek bir kayda inmezse (ör. liste gecikmeli güncellendi veya başka bir
+> süreç aynı anda belge oluşturdu) hata `ErrAmbiguousResult` ile eşleşir ve
+> `*fatura.AmbiguousResultError` adayları taşır. Bu durumda belge büyük
+> olasılıkla oluşmuştur; **tekrar oluşturmayın**, `Candidates` veya
+> `ListDrafts` ile kontrol edin.
 
 ### Kalemler: iskonto, KDV ve ek vergi
 
@@ -630,6 +655,17 @@ portalında silme bazı belgelerde `"Silinirken bir sorun oluştu."` döndürebi
 bu hata `*APIError` olarak iletilir. Silme sonrası listeyi kontrol etmek iyi
 bir alışkanlıktır.
 
+ETTN'yi biliyorsanız listeyi kendiniz çekmek yerine `CancelDraft` kullanabilirsiniz:
+
+```go
+if err := client.CancelDraft(ctx, ettn, "Yanlış işlem"); err != nil {
+    log.Fatal(err)
+}
+
+// Dünkü bir taslak için tarih verin:
+err := client.CancelDraft(ctx, ettn, "Yanlış işlem", time.Now().AddDate(0, 0, -1))
+```
+
 ## Müstahsil makbuzu
 
 `entity.ProducerReceipt`, müstahsile (üreticiye) kesilen makbuzdur. Portalda
@@ -664,9 +700,11 @@ receipt := &entity.ProducerReceipt{
     }},
 }
 
-if err := client.CreateProducerReceipt(ctx, receipt); err != nil {
+created, err := client.CreateProducerReceipt(ctx, receipt)
+if err != nil {
     log.Fatal(err)
 }
+fmt.Println("Müstahsil makbuzu ETTN:", created.Ettn)
 ```
 
 ### Müstahsil hesaplama kuralları
@@ -767,9 +805,11 @@ receipt := &entity.SelfEmployedReceipt{
     }},
 }
 
-if err := client.CreateSelfEmployedReceipt(ctx, receipt); err != nil {
+created, err := client.CreateSelfEmployedReceipt(ctx, receipt)
+if err != nil {
     log.Fatal(err)
 }
+fmt.Println("Serbest meslek makbuzu ETTN:", created.Ettn)
 ```
 
 ### SMM hesaplama zinciri
@@ -1140,10 +1180,12 @@ if errors.As(err, &verr) {
 
 ## Portal davranışları ve önemli notlar
 
-- **ETTN'yi portal atar:** Oluşturma yanıtında ETTN dönmez; belgeyi
-  `ListDrafts` / `ListIncomingDocuments` sonuçlarından bulun. Oluşturma
-  istekleri otomatik tekrar denenmez; ağ hatasında taslak oluşmuş olabilir,
-  tekrar göndermeden önce listeyi kontrol edin.
+- **ETTN'yi portal atar:** Oluşturma yanıtında ETTN dönmez; kütüphane
+  oluşturma öncesi/sonrası listeyi karşılaştırarak ETTN'yi çözer ve
+  `*entity.CreatedDocument` döner. Fark tekile inmezse
+  `*fatura.AmbiguousResultError` döner; belge oluşmuş olabilir, tekrar
+  oluşturmayın. Oluşturma istekleri otomatik tekrar denenmez; ağ hatasında
+  taslak oluşmuş olabilir, tekrar göndermeden önce listeyi kontrol edin.
 - **Sayfa/komut eşlemesi:** Her komut yalnızca kendi `pageName` değeriyle
   çalışır; bu eşlemeler `commands.go` içinde merkezîleştirilmiştir.
 - **Listeleme:** Aralıklar 7 günlük parçalara bölünür. `5000/30000` yalnızca
@@ -1186,11 +1228,22 @@ gofmt -l .
 
 Canlı testler `integration` build etiketi arkasındadır ve
 `FATURA_TEST_USER` / `FATURA_TEST_PASS` ortam değişkenleri tanımlı değilse
-atlanır:
+atlanır. Varsayılan canlı testler yalnızca okuma işlemlerini çalıştırır.
+Fatura ve iki makbuz türünü test portalında gerçekten oluşturup detay, HTML
+ve indirme akışlarını doğrulayan yazma testleri ayrıca
+`FATURA_INTEGRATION_WRITE=1` ister:
 
 ```bash
+# Salt okunur canlı kontroller
 FATURA_TEST_USER=... FATURA_TEST_PASS=... go test -tags integration ./...
+
+# Yazma + geri okuma + indirme uçtan uca testleri (test portalı)
+FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
+  go test -tags integration -run TestIntegration ./...
 ```
+
+Test portalı yoğunluk nedeniyle `Hata kodu: 4` döndürebilir; bu portal
+kaynaklı bir hız sınırıdır, testlerin tekrar denenmesi gerekebilir.
 
 GitHub Actions CI akışı biçim, derleme, `go vet` ve `go test -race` adımlarını
 çalıştırır.

@@ -4,9 +4,13 @@ package fatura
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
+
+	"github.com/ugurkorkmaz/fatura/entity"
+	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
 func integrationClient(t *testing.T) *Client {
@@ -62,4 +66,176 @@ func TestIntegrationLookupRecipient(t *testing.T) {
 		t.Fatalf("LookupRecipient: %v", err)
 	}
 	t.Logf("alıcı sorgusu: unvan=%q adi=%q soyadi=%q", info.Unvan, info.Adi, info.Soyadi)
+}
+
+func integrationWriteClient(t *testing.T) *Client {
+	t.Helper()
+	if os.Getenv("FATURA_INTEGRATION_WRITE") != "1" {
+		t.Skip("yazma testleri için FATURA_INTEGRATION_WRITE=1 gerekli")
+	}
+	return integrationClient(t)
+}
+
+func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
+	client := integrationWriteClient(t)
+	ctx := context.Background()
+	now := time.Now()
+	stamp := fmt.Sprintf("E2E-%d", now.UnixNano())
+
+	invoice := &entity.Invoice{
+		Buyer: entity.Buyer{
+			TaxOrIdentityNumber: "11111111111",
+			Title:               stamp,
+			Address: entity.Address{
+				City:     "İstanbul",
+				District: "Maltepe",
+				Street:   "Test Sk.",
+			},
+		},
+		LineItems: []entity.InvoiceItem{{
+			Name: "Yazılım Geliştirme", Quantity: 1, Unit: "C62", UnitPrice: 100, VATRate: 20,
+		}},
+		Note: "E2E fatura testi",
+	}
+	created, err := client.CreateInvoice(ctx, invoice)
+	if err != nil {
+		t.Fatalf("CreateInvoice: %v", err)
+	}
+	if len(created.Ettn) != 36 || created.DocumentNumber == "" {
+		t.Fatalf("created = %#v", created)
+	}
+	t.Logf("oluşturulan fatura: ettn=%s belgeNo=%s tarih=%s durum=%s",
+		created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
+
+	detail, err := client.GetInvoice(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetInvoice: %v", err)
+	}
+	if detail.Buyer.TaxOrIdentityNumber != "11111111111" {
+		t.Errorf("alıcı VKN = %q", detail.Buyer.TaxOrIdentityNumber)
+	}
+
+	html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)
+	if err != nil {
+		t.Fatalf("GetDocumentHTML: %v", err)
+	}
+	if len(html) < 1000 {
+		t.Errorf("HTML beklenenden kısa: %d", len(html))
+	}
+
+	zipBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.Invoice)
+	if err != nil {
+		t.Fatalf("DownloadDocument: %v", err)
+	}
+	if len(zipBytes) < 4 || string(zipBytes[:2]) != "PK" {
+		t.Errorf("indirilen paket ZIP değil: %q", zipBytes[:minInt(4, len(zipBytes))])
+	}
+
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	docs, err := client.ListDrafts(ctx, day, day)
+	if err != nil {
+		t.Fatalf("ListDrafts: %v", err)
+	}
+	found := false
+	for _, doc := range docs {
+		if doc.Ettn == created.Ettn {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("oluşturulan fatura listede bulunamadı: %s", created.Ettn)
+	}
+}
+
+func TestIntegrationCreateProducerReceiptLifecycle(t *testing.T) {
+	client := integrationWriteClient(t)
+	ctx := context.Background()
+	stamp := fmt.Sprintf("E2E-%d", time.Now().UnixNano())
+	receipt := &entity.ProducerReceipt{
+		Producer: entity.Producer{
+			TaxOrIdentityNumber: "11111111111",
+			FirstName:           "E2E",
+			LastName:            stamp,
+		},
+		City:    "İstanbul",
+		Website: "https://ornek.test",
+		Note:    "E2E müstahsil notu",
+		LineItems: []entity.ProducerItem{{
+			Name: "Ceviz", Quantity: 10, Unit: "KGM", UnitPrice: 100,
+			TaxRates: entity.ProducerReceiptTaxRates{
+				IncomeTaxWithholding: 2, PastureFund: 1,
+				StockExchangeRegistration: 0.5, SocialSecurityPremium: 1,
+			},
+		}},
+	}
+	created, err := client.CreateProducerReceipt(ctx, receipt)
+	if err != nil {
+		t.Fatalf("CreateProducerReceipt: %v", err)
+	}
+	detail, err := client.GetProducerReceipt(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetProducerReceipt: %v", err)
+	}
+	if detail.Producer.TaxOrIdentityNumber != "11111111111" {
+		t.Errorf("müstahsil VKN = %q", detail.Producer.TaxOrIdentityNumber)
+	}
+	if detail.Totals.PayableAmount != 955 {
+		t.Errorf("ödenecek tutar = %v, want 955", detail.Totals.PayableAmount)
+	}
+	zipBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.ProducerReceipt)
+	if err != nil {
+		t.Fatalf("DownloadDocument(ProducerReceipt): %v", err)
+	}
+	if len(zipBytes) < 2 || string(zipBytes[:2]) != "PK" {
+		t.Errorf("müstahsil paketi ZIP değil")
+	}
+}
+
+func TestIntegrationCreateSelfEmployedReceiptLifecycle(t *testing.T) {
+	client := integrationWriteClient(t)
+	ctx := context.Background()
+	stamp := fmt.Sprintf("E2E-%d", time.Now().UnixNano())
+	receipt := &entity.SelfEmployedReceipt{
+		Payer: entity.SelfEmployedPayer{
+			TaxOrIdentityNumber: "11111111111",
+			FirstName:           "E2E",
+			LastName:            stamp,
+			TaxOffice:           "Maltepe",
+			Address:             entity.Address{City: "İstanbul", Street: "Test Sk."},
+		},
+		Description: "E2E serbest meslek makbuzu",
+		LineItems: []entity.SelfEmployedItem{{
+			Description: "Danışmanlık", GrossFee: 1000,
+			VATRate: 20, WithholdingRate: 20, VATWithholdingRate: 50,
+		}},
+	}
+	created, err := client.CreateSelfEmployedReceipt(ctx, receipt)
+	if err != nil {
+		t.Fatalf("CreateSelfEmployedReceipt: %v", err)
+	}
+	detail, err := client.GetSelfEmployedReceipt(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetSelfEmployedReceipt: %v", err)
+	}
+	if detail.Description != "E2E serbest meslek makbuzu" {
+		t.Errorf("açıklama = %q", detail.Description)
+	}
+	if detail.Totals.NetReceived != 900 {
+		t.Errorf("net alınan = %v, want 900", detail.Totals.NetReceived)
+	}
+	pdfBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.SelfEmployedReceipt)
+	if err != nil {
+		t.Fatalf("DownloadDocument(SelfEmployedReceipt): %v", err)
+	}
+	if len(pdfBytes) < 5 || string(pdfBytes[:5]) != "%PDF-" {
+		t.Errorf("SMM indirmesi PDF değil")
+	}
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

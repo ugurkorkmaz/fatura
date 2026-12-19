@@ -6,9 +6,11 @@ Turkish documentation with detailed examples: [README.md](README.md).
 ## Features
 
 - Auth: `Login`, `Logout`, `GetTestCredentials`
-- Invoices: create draft, list, get details, HTML view, ZIP download, delete
-- Producer receipts: create, list, get details, ZIP download
-- Self-employed receipts: create, list, get details, direct PDF download
+- Invoices: create draft (returns `CreatedDocument` with resolved ETTN), list,
+  get details, HTML view, ZIP download, delete
+- Producer receipts: create (ETTN resolution), list, get details, ZIP download
+- Self-employed receipts: create (ETTN resolution), list, get details, direct
+  PDF download
 - User/recipient: `GetUser`, `SaveUser`, `LookupRecipient`
 - Disputes: cancellation/objection requests (including incoming documents),
   respond, list
@@ -27,12 +29,16 @@ if err := client.Login(ctx, "user", "pass"); err != nil {
 }
 defer client.Logout(ctx)
 
-err := client.CreateInvoice(ctx, &entity.Invoice{
+created, err := client.CreateInvoice(ctx, &entity.Invoice{
     Buyer: entity.Buyer{TaxOrIdentityNumber: "11111111111", FirstName: "Ali"},
     LineItems: []entity.InvoiceItem{{
         Name: "Consulting", Quantity: 1, Unit: "C62", UnitPrice: 100, VATRate: 20,
     }},
 })
+if err != nil {
+    log.Fatal(err) // *fatura.AmbiguousResultError if ETTN cannot be resolved uniquely
+}
+log.Println(created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 ```
 
 See [examples/invoice](examples/invoice) and
@@ -43,6 +49,12 @@ See [examples/invoice](examples/invoice) and
 - All network methods take `context.Context`, apply timeouts, check HTTP
   status, and return typed `*fatura.APIError`; portal codes parsed from
   `Hata kodu: ...` are exposed in `APIError.Code`.
+- Read-only requests retry transient network/5xx failures (3 attempts, 500 ms
+  exponential backoff by default); mutations are always sent at most once.
+- Creation resolves the portal-assigned ETTN via before/after draft snapshot
+  diff, serializes concurrent creates per client, and returns
+  `*entity.CreatedDocument`. Ambiguous results return
+  `*fatura.AmbiguousResultError`; do not retry creation in that case.
 - Session expiry matches `ErrSessionExpired` and clears the token.
 - Inputs are validated before any request; all issues are collected in
   `*entity.ValidationError`.
@@ -69,9 +81,12 @@ go vet ./...
 go test -race ./...
 ```
 
-Live tests are guarded by the `integration` build tag and
-`FATURA_TEST_USER` / `FATURA_TEST_PASS`:
+Live read-only tests are guarded by the `integration` build tag and
+`FATURA_TEST_USER` / `FATURA_TEST_PASS`. End-to-end write/read/download
+tests additionally require `FATURA_INTEGRATION_WRITE=1`:
 
 ```bash
 FATURA_TEST_USER=... FATURA_TEST_PASS=... go test -tags integration ./...
+FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
+  go test -tags integration -run TestIntegration ./...
 ```
