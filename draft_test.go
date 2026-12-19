@@ -80,7 +80,7 @@ func TestCreateDraftSendsComputedPayloadAndResolvesETTN(t *testing.T) {
 	if portal.count() != 3 {
 		t.Fatalf("create should make before-list + create + after-list (3 requests), got %d", portal.count())
 	}
-	// Sıra: liste -> oluştur -> liste
+	// Order: list -> create -> list
 	if portal.request(0).Form.Get("cmd") != "EARSIV_PORTAL_TASLAKLARI_GETIR" ||
 		portal.request(1).Form.Get("cmd") != "EARSIV_PORTAL_FATURA_OLUSTUR" ||
 		portal.request(2).Form.Get("cmd") != "EARSIV_PORTAL_TASLAKLARI_GETIR" {
@@ -104,7 +104,7 @@ func TestCreateDraftSendsComputedPayloadAndResolvesETTN(t *testing.T) {
 	assertEqual(t, "kdv", invoicePayload["hesaplanankdv"], "40.00")
 	assertEqual(t, "genel", invoicePayload["vergilerDahilToplamTutar"], "240.00")
 
-	// Değer (pointer olmayan) model de kabul edilmelidir.
+	// A value (non-pointer) model should also be accepted.
 	created2, err := client.CreateDraft(context.Background(), *minimalInvoice())
 	if err != nil {
 		t.Fatalf("CreateDraft value: %v", err)
@@ -366,7 +366,7 @@ func TestSignDraftsSMSVerifyPayloadAndResult(t *testing.T) {
 		t.Fatal("expected empty docs error")
 	}
 
-	// Sayısal sonuç 1 de başarı sayılır.
+	// Numeric result 1 is also treated as success.
 	_, numericPortal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		return dispatchOK(map[string]any{"sonuc": 1})
 	})
@@ -376,7 +376,7 @@ func TestSignDraftsSMSVerifyPayloadAndResult(t *testing.T) {
 		t.Fatalf("numeric sonuc 1 should succeed: %v", err)
 	}
 
-	// Sonuç "1" değilse hata.
+	// Any result other than "1" is an error.
 	_, rejectPortal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		return dispatchOK(map[string]any{"sonuc": "0"})
 	})
@@ -464,7 +464,7 @@ func TestCancelDraftFindsSummaryByETTN(t *testing.T) {
 	}
 	assertEqual(t, "aciklama", payload["aciklama"], "test silme")
 
-	// Bulunamayan ETTN doğrulama hatası döner ve silme isteği atmaz.
+	// An ETTN that cannot be found returns a validation error and does not send a delete request.
 	before := portal.count()
 	err := client.CancelDraft(context.Background(), "missing-ettn", "x", day)
 	var verr *entity.ValidationError

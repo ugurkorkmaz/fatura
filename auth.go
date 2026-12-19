@@ -9,14 +9,14 @@ import (
 	"strings"
 )
 
-// Login, kullanıcı adı ve şifre ile portala giriş yapar ve oturum token'ını
-// istemcide saklar. Test ortamında assoscmd=login, canlı ortamda
-// assoscmd=anologin kullanılır.
+// Login logs in to the portal with a username and password and stores the
+// session token in the client. In the test environment assoscmd=login is used;
+// in production assoscmd=anologin is used.
 func (c *Client) Login(ctx context.Context, username, password string) error {
 	if strings.TrimSpace(username) == "" || password == "" {
 		return errors.New("fatura: username and password are required")
 	}
-	// Başarısız giriş denemesi önceki oturumu bayat bırakmamalıdır.
+	// A failed login attempt must not leave the previous session stale.
 	c.clearToken()
 
 	form := url.Values{}
@@ -29,7 +29,7 @@ func (c *Client) Login(ctx context.Context, username, password string) error {
 	form.Set("userid", username)
 	form.Set("sifre", password)
 	form.Set("sifre2", password)
-	form.Set("parola", "1") // portal parola alanında sabit "1" bekler
+	form.Set("parola", "1") // the portal expects the fixed value "1" in the parola field
 
 	body, err := c.postForm(ctx, pathAssosLogin, "/intragiris.html", "login", form, true)
 	if err != nil {
@@ -53,13 +53,13 @@ func (c *Client) Login(ctx context.Context, username, password string) error {
 	return nil
 }
 
-// Logout, portaldaki oturumu sonlandırır ve yerel token'ı temizler.
+// Logout terminates the session in the portal and clears the local token.
 func (c *Client) Logout(ctx context.Context) error {
 	token := c.Token()
 	if token == "" {
 		return ErrNotLoggedIn
 	}
-	// Uzak çıkış başarısız olsa bile yerel token temizlenir.
+	// Even if remote logout fails, the local token is cleared.
 	defer c.clearToken()
 	form := url.Values{}
 	form.Set("assoscmd", authLogout)
@@ -80,8 +80,8 @@ func (c *Client) Logout(ctx context.Context) error {
 	return nil
 }
 
-// GetTestCredentials, test portalının önerdiği test kullanıcısını döner.
-// Yalnızca test ortamında kullanılabilir; şifre portal geleneğine göre "1"dir.
+// GetTestCredentials returns the test user suggested by the test portal.
+// It is only available in the test environment; the password is "1" per portal convention.
 func (c *Client) GetTestCredentials(ctx context.Context) (username, password string, err error) {
 	if c.env != Test {
 		return "", "", errors.New("fatura: test credentials are only available in the test environment")
@@ -113,7 +113,7 @@ func (c *Client) GetTestCredentials(ctx context.Context) (username, password str
 		}
 	}
 
-	// Bazı portal sürümleri yanıtı form gövdesi olarak döndürebilir.
+	// Some portal versions may return the response as a form body.
 	if values, parseErr := url.ParseQuery(trimmed); parseErr == nil {
 		if user := values.Get("userid"); user != "" {
 			return user, "1", nil

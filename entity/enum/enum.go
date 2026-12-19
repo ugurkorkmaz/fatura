@@ -11,8 +11,8 @@ const (
 	HeadEnumUnit
 )
 
-// Lookup, enum değerinin tablodaki karşılığını döner; aralık dışındaysa boş
-// metin döner (panic etmez).
+// Lookup returns the entry for an enum value in the table; if it is out of
+// range, it returns an empty string (it does not panic).
 func Lookup(values []string, i int) string {
 	if i < 0 || i >= len(values) {
 		return ""

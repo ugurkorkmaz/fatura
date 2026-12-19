@@ -10,7 +10,7 @@ import (
 	"github.com/ugurkorkmaz/fatura/entity"
 )
 
-// GetUser, oturum açmış kullanıcının portal bilgilerini döner.
+// GetUser returns the portal information of the logged-in user.
 func (c *Client) GetUser(ctx context.Context) (*entity.User, error) {
 	data, err := c.runCommand(ctx, cmdUserGet, struct{}{})
 	if err != nil {
@@ -23,7 +23,7 @@ func (c *Client) GetUser(ctx context.Context) (*entity.User, error) {
 	return &user, nil
 }
 
-// SaveUser, kullanıcı bilgilerini portala kaydeder.
+// SaveUser saves the user information to the portal.
 func (c *Client) SaveUser(ctx context.Context, user *entity.User) error {
 	if user == nil {
 		return errors.New("fatura: user is required")
@@ -34,8 +34,9 @@ func (c *Client) SaveUser(ctx context.Context, user *entity.User) error {
 	return nil
 }
 
-// LookupRecipient, verilen VKN/TCKN için portalda kayıtlı alıcı bilgilerini
-// sorgular. Portal kayıt bulamazsa alanları boş bir RecipientInfo döner.
+// LookupRecipient queries the recipient information registered in the portal
+// for the given VKN/TCKN. If the portal cannot find a record, it returns a
+// RecipientInfo with empty fields.
 func (c *Client) LookupRecipient(ctx context.Context, vknTckn string) (*entity.RecipientInfo, error) {
 	vknTckn = strings.TrimSpace(vknTckn)
 	if vknTckn == "" {
@@ -55,7 +56,8 @@ func (c *Client) LookupRecipient(ctx context.Context, vknTckn string) (*entity.R
 	return &info, nil
 }
 
-// decodeData, dispatch yanıtındaki data alanını hedef tipe çözer.
+// decodeData decodes the data field in the dispatch response into the target
+// type.
 func decodeData(op string, cmd gibCommand, data json.RawMessage, out any) error {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {

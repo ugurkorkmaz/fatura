@@ -2,9 +2,9 @@ package entity
 
 import "encoding/json"
 
-// Document, portalın taslak veya adıma kesilen belgeler listesindeki bir
-// satırı temsil eder. Listeden gelen ham JSON, silme ve imzalama isteklerinde
-// kaybın önlenmesi için saklanır.
+// Document represents a row in the portal's list of draft or signed documents.
+// The raw JSON received from the list is preserved to avoid data loss in
+// delete and signing requests.
 type Document struct {
 	Ettn                     string `json:"ettn"`
 	DocumentNumber           string `json:"belgeNumarasi"`
@@ -17,9 +17,9 @@ type Document struct {
 	raw json.RawMessage
 }
 
-// UnmarshalJSON, portalın Türkçe alanlarını eşler, tarihi dd/MM/yyyy
-// biçimine normalize eder, eksik alanlara güvenli varsayılanları uygular ve
-// özgün JSON'u silme/imzalama istekleri için saklar.
+// UnmarshalJSON maps the portal's Turkish fields, normalizes the date to
+// dd/MM/yyyy format, applies safe defaults for missing fields, and preserves
+// the original JSON for delete/sign requests.
 func (d *Document) UnmarshalJSON(data []byte) error {
 	raw, err := decodeRawObject(data)
 	if err != nil {
@@ -38,8 +38,8 @@ func (d *Document) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// RawJSON, belgenin listeden geldiği haliyle JSON kopyasını döner.
-// Elle oluşturulmuş belgelerde boş döner.
+// RawJSON returns a copy of the document's JSON exactly as received from the
+// list. It returns empty for manually created documents.
 func (d Document) RawJSON() json.RawMessage {
 	if len(d.raw) == 0 {
 		return nil

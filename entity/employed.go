@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// SelfEmployedPayer, serbest meslek makbuzunun düzenlendiği tarafı temsil
-// eder. Tüzel kişi (ünvan) veya gerçek kişi (ad/soyad) olabilir.
+// SelfEmployedPayer represents the party for whom the self-employed receipt
+// is issued. It may be a legal entity (title) or an individual (first/last
+// name).
 type SelfEmployedPayer struct {
 	TaxOrIdentityNumber string
 	Title               string
@@ -16,8 +17,8 @@ type SelfEmployedPayer struct {
 	Address             Address
 }
 
-// SelfEmployedReceipt, EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR
-// komutuna gönderilecek serbest meslek makbuzu girdisidir.
+// SelfEmployedReceipt is the self-employed receipt input to be sent to the
+// EARSIV_PORTAL_SERBEST_MESLEK_MAKBUZU_OLUSTUR command.
 type SelfEmployedReceipt struct {
 	DocumentNumber string
 	Date           string
@@ -30,9 +31,10 @@ type SelfEmployedReceipt struct {
 	LineItems      []SelfEmployedItem
 }
 
-// SelfEmployedReceiptDetail, EARSIV_PORTAL_SERBEST_MESLEK_GETIR yanıtından
-// okunan makbuz detayıdır. Kalem tutarları oranlardan yeniden hesaplanır;
-// belge toplamları portalın kendi kaydından okunur.
+// SelfEmployedReceiptDetail is the receipt detail read from the
+// EARSIV_PORTAL_SERBEST_MESLEK_GETIR response. Line item amounts are
+// recalculated from rates; document totals are read from the portal's own
+// record.
 type SelfEmployedReceiptDetail struct {
 	Ettn           string
 	DocumentNumber string
@@ -48,11 +50,11 @@ type SelfEmployedReceiptDetail struct {
 	Raw            map[string]any
 }
 
-// Validate, serbest meslek makbuzunu portala göndermeden önce doğrular ve tüm
-// sorunları tek hatada toplar.
+// Validate validates the self-employed receipt before sending it to the
+// portal and collects all issues in a single error.
 func (s *SelfEmployedReceipt) Validate() error {
 	if s == nil {
-		return singleIssueError("Serbest meslek makbuzu doğrulama başarısız", "", "Makbuz boş olamaz.")
+		return singleIssueError("Self-employed receipt validation failed", "", "Receipt cannot be nil.")
 	}
 	issues := make([]ValidationIssue, 0)
 	add := func(path, message string) {
@@ -60,23 +62,23 @@ func (s *SelfEmployedReceipt) Validate() error {
 	}
 
 	if !IsValidTaxOrIdentityNumber(s.Payer.TaxOrIdentityNumber) {
-		add("payer.taxOrIdentityNumber", "VKN 10 haneli, TCKN 11 haneli ve yalnızca rakamlardan oluşmalı.")
+		add("payer.taxOrIdentityNumber", "VKN must be 10 digits and TCKN 11 digits, containing only digits.")
 	}
 	hasTitle := strings.TrimSpace(s.Payer.Title) != ""
 	hasName := strings.TrimSpace(s.Payer.FirstName) != "" || strings.TrimSpace(s.Payer.LastName) != ""
 	if !hasTitle && !hasName {
-		add("payer", "Makbuzun düzenlendiği taraf için ya ünvan ya da ad/soyad verilmeli.")
+		add("payer", "Either a title or a first/last name must be provided for the payer of the receipt.")
 	}
 	if len(s.LineItems) == 0 {
-		add("lineItems", "Makbuz en az bir kalem içermeli.")
+		add("lineItems", "Receipt must contain at least one line item.")
 	}
 	for index, item := range s.LineItems {
 		at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 		if strings.TrimSpace(item.Description) == "" {
-			add(at("description"), "Ücretin ne için alındığı boş olamaz.")
+			add(at("description"), "The description of what the fee is for cannot be empty.")
 		}
 		if !isFinite(item.GrossFee) || item.GrossFee < 0 {
-			add(at("grossFee"), "Brüt ücret negatif olmayan bir sayı olmalı.")
+			add(at("grossFee"), "Gross fee must be a non-negative number.")
 		}
 		rates := []struct {
 			field string
@@ -88,7 +90,7 @@ func (s *SelfEmployedReceipt) Validate() error {
 		}
 		for _, rate := range rates {
 			if !isFinite(rate.value) || rate.value < 0 || rate.value > 100 {
-				add(at(rate.field), "Oran 0 ile 100 arasında bir yüzde olmalı.")
+				add(at(rate.field), "Rate must be a percentage between 0 and 100.")
 			}
 		}
 	}
@@ -100,27 +102,29 @@ func (s *SelfEmployedReceipt) Validate() error {
 	if currency != "TRY" {
 		rate := s.CurrencyRate
 		if rate == nil || !isFinite(*rate) || *rate <= 0 {
-			add("currencyRate", fmt.Sprintf("%s para biriminde döviz kuru zorunlu ve pozitif olmalı.", currency))
+			add("currencyRate", fmt.Sprintf("Exchange rate is required and must be positive for currency %s.", currency))
 		}
 	}
 
 	if len(issues) > 0 {
-		return newValidationError("Serbest meslek makbuzu doğrulama başarısız", issues)
+		return newValidationError("Self-employed receipt validation failed", issues)
 	}
 	return nil
 }
 
-// ComputeTotals, SMM kalemlerini hesaplar ve belge toplamlarını döner.
+// ComputeTotals computes the self-employed receipt line items and returns the
+// document totals.
 func (s *SelfEmployedReceipt) ComputeTotals() ([]ComputedSelfEmployedItem, SelfEmployedReceiptTotals, error) {
 	if s == nil {
-		return nil, SelfEmployedReceiptTotals{}, singleIssueError("Serbest meslek makbuzu doğrulama başarısız", "", "Makbuz boş olamaz.")
+		return nil, SelfEmployedReceiptTotals{}, singleIssueError("Self-employed receipt validation failed", "", "Receipt cannot be nil.")
 	}
 	return ComputeSelfEmployedReceiptTotals(s.LineItems)
 }
 
-// PortalPayload, SMM'yi portalın beklediği Türkçe anahtarlı yüke çevirir.
-// ETTN/UUID, xxx ve hesaplanmayan türetilmiş alanlar gönderilmez; ancak
-// portalın hesaplamadığı netUcret/netAlinan kalem alanları gönderilir.
+// PortalPayload converts the self-employed receipt into the payload with
+// Turkish keys expected by the portal. ETTN/UUID, xxx, and derived fields that
+// are not calculated are not sent; however, the netUcret/netAlinan line fields
+// that the portal does not calculate are sent.
 func (s *SelfEmployedReceipt) PortalPayload() (map[string]any, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
@@ -201,8 +205,8 @@ func (s *SelfEmployedReceipt) PortalPayload() (map[string]any, error) {
 	}, nil
 }
 
-// ToSelfEmployedReceiptDetail, portalın ham SMM detay yanıtını
-// SelfEmployedReceiptDetail'e çevirir.
+// ToSelfEmployedReceiptDetail converts the portal's raw self-employed receipt
+// detail response into SelfEmployedReceiptDetail.
 func ToSelfEmployedReceiptDetail(raw map[string]any, requestedEttn string) SelfEmployedReceiptDetail {
 	if raw == nil {
 		raw = map[string]any{}
@@ -271,7 +275,7 @@ func ToSelfEmployedReceiptDetail(raw map[string]any, requestedEttn string) SelfE
 	}
 }
 
-// DecodeSelfEmployedReceiptDetail, ham JSON yanıtını çözer.
+// DecodeSelfEmployedReceiptDetail decodes the raw JSON response.
 func DecodeSelfEmployedReceiptDetail(data []byte, ettn string) (SelfEmployedReceiptDetail, error) {
 	raw, err := decodeRawObject(data)
 	if err != nil {

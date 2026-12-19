@@ -12,7 +12,7 @@ import (
 	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
-// ListOption, belge listeleme isteklerini özelleştirir.
+// ListOption customizes document listing requests.
 type ListOption func(*listOptions)
 
 type listOptions struct {
@@ -20,10 +20,10 @@ type listOptions struct {
 	documentType string
 }
 
-// WithHangiTip, listelenecek belge kümesini seçer. Varsayılan
-// HangiTipEArsiv ("5000/30000") yalnızca interaktif faturaları döner;
-// HangiTipBuyuk ("Buyuk") fatura ve iki makbuz türünü birlikte dönen üst
-// kümedir.
+// WithHangiTip selects the set of documents to list. The default
+// HangiTipEArsiv ("5000/30000") returns only interactive invoices;
+// HangiTipBuyuk ("Buyuk") is the superset that returns invoices and both
+// receipt types together.
 func WithHangiTip(hangiTip string) ListOption {
 	return func(o *listOptions) {
 		if hangiTip != "" {
@@ -32,8 +32,8 @@ func WithHangiTip(hangiTip string) ListOption {
 	}
 }
 
-// WithDocumentType, dönen satırları portalın belge türüne göre süzer.
-// Özellikle HangiTipBuyuk listesinde makbuzları ayırmak için kullanılır.
+// WithDocumentType filters the returned rows by the portal's document type.
+// It is especially useful for separating receipts in a HangiTipBuyuk list.
 func WithDocumentType(docType document.Type) ListOption {
 	return func(o *listOptions) {
 		if value := docType.String(); value != "" {
@@ -54,9 +54,9 @@ type incomingListPayload struct {
 	HourlySearchInterval string `json:"hourlySearchInterval"`
 }
 
-// ListDrafts, verilen tarih aralığındaki taslak belgeleri listeler.
-// Portal en fazla 7 günlük aralık kabul ettiği için aralık otomatik olarak
-// parçalara bölünür. Tarihler gün bazında karşılaştırılır.
+// ListDrafts lists draft documents in the given date range. Because the portal
+// accepts a range of at most 7 days, the range is automatically split into
+// chunks. Dates are compared on a day basis.
 func (c *Client) ListDrafts(ctx context.Context, start, end time.Time, opts ...ListOption) ([]entity.Document, error) {
 	options := listOptions{hangiTip: HangiTipEArsiv}
 	for _, opt := range opts {
@@ -103,10 +103,10 @@ func (c *Client) ListDrafts(ctx context.Context, start, end time.Time, opts ...L
 	return documents, nil
 }
 
-// ListIncomingDocuments, adıma kesilen belgeleri (alıcı tarafında görünen
-// belgeler) verilen tarih aralığında listeler. Aralık 7 günlük parçalara
-// otomatik olarak bölünür. Portal bu komutta hourlySearchInterval:"NONE"
-// bekler.
+// ListIncomingDocuments lists documents issued in your name (documents visible
+// on the recipient side) in the given date range. The range is automatically
+// split into 7-day chunks. The portal expects hourlySearchInterval:"NONE" for
+// this command.
 func (c *Client) ListIncomingDocuments(ctx context.Context, start, end time.Time, opts ...ListOption) ([]entity.Document, error) {
 	options := listOptions{}
 	for _, opt := range opts {

@@ -127,9 +127,9 @@ func TestSelfEmployedReceiptForeignCurrencyAndMultipleLines(t *testing.T) {
 	if payload["kur"] != "41.15" || payload["paraBirimi"] != "USD" || payload["kdvTahakkukIcin"] != true {
 		t.Errorf("currency/boolean fields = %v %v %#v", payload["paraBirimi"], payload["kur"], payload["kdvTahakkukIcin"])
 	}
-	// Kalem A: brüt 10.05 (1005 kuruş), KDV %20 = 201 kuruş -> 2.01.
-	// Kalem B: brüt 100.00, stopaj %20 = 20.00, net 80.00; KDV %20 = 20.00,
-	// tevkifat %50 = 10.00, tahsil 10.00, net alınan 90.00.
+	// Item A: gross 10.05 (1005 kuruş), VAT 20% = 201 kuruş -> 2.01.
+	// Item B: gross 100.00, withholding 20% = 20.00, net 80.00; VAT 20% = 20.00,
+	// VAT withholding 50% = 10.00, collected 10.00, net received 90.00.
 	if payload["brtUcret"] != "110.05" || payload["kdvTtri"] != "22.01" ||
 		payload["gvStpjTtari"] != "20.00" || payload["netUcretTtr"] != "90.05" ||
 		payload["kdvTvkftTtri"] != "10.00" || payload["thsilEdilenKdv"] != "12.01" ||
@@ -177,7 +177,7 @@ func TestSelfEmployedReceiptValidationCollectsIssues(t *testing.T) {
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("paths = %v, want %v", paths, want)
 	}
-	// Ünvan tek başına yeterlidir.
+	// Title alone is sufficient.
 	titleOnly := &SelfEmployedReceipt{
 		Payer:     SelfEmployedPayer{TaxOrIdentityNumber: "1111111111", Title: "ÖRNEK A.Ş."},
 		LineItems: []SelfEmployedItem{{Description: "X", GrossFee: 1, VATRate: 20}},

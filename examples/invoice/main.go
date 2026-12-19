@@ -1,11 +1,11 @@
-// Fatura oluşturma, listeleme, okuma ve belge indirme akışını gösterir.
+// Demonstrates the invoice creation, listing, reading, and document download flow.
 //
-// Çalıştırmak için:
+// To run:
 //
 //	FATURA_USER=... FATURA_PASS=... go run ./examples/invoice
 //
-// Test ortamı için FATURA_ENV=test, canlı ortam için FATURA_ENV=production
-// (varsayılan) kullanın. Bu örnek portalda gerçek bir taslak oluşturur.
+// Use FATURA_ENV=test for the test environment and FATURA_ENV=production
+// (the default) for production. This example creates a real draft on the portal.
 package main
 
 import (
@@ -24,7 +24,7 @@ import (
 func main() {
 	user, pass := os.Getenv("FATURA_USER"), os.Getenv("FATURA_PASS")
 	if user == "" || pass == "" {
-		log.Fatal("FATURA_USER ve FATURA_PASS ortam değişkenlerini tanımlayın")
+		log.Fatal("set the FATURA_USER and FATURA_PASS environment variables")
 	}
 
 	var client *fatura.Client
@@ -67,26 +67,26 @@ func main() {
 	if err != nil {
 		log.Fatalf("CreateInvoice: %v", err)
 	}
-	fmt.Printf("Taslak oluşturuldu: ETTN=%s, belge no=%s, tarih=%s, durum=%s\n",
+	fmt.Printf("Draft created: ETTN=%s, document no=%s, date=%s, status=%s\n",
 		created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
 	detail, err := client.GetInvoice(ctx, created.Ettn)
 	if err != nil {
 		log.Fatalf("GetInvoice: %v", err)
 	}
-	fmt.Printf("Genel toplam: %.2f TL, ödenecek: %.2f TL\n", detail.Totals.GrandTotal, detail.Totals.PayableAmount)
+	fmt.Printf("Grand total: %.2f TL, payable: %.2f TL\n", detail.Totals.GrandTotal, detail.Totals.PayableAmount)
 
 	html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)
 	if err != nil {
 		log.Fatalf("GetDocumentHTML: %v", err)
 	}
-	fmt.Printf("HTML uzunluğu: %d bayt\n", len(html))
+	fmt.Printf("HTML length: %d bytes\n", len(html))
 
 	packageBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.Invoice)
 	if err != nil {
 		log.Fatalf("DownloadDocument: %v", err)
 	}
-	fmt.Printf("İndirilen paket: %d bayt (ZIP)\n", len(packageBytes))
+	fmt.Printf("Downloaded package: %d bytes (ZIP)\n", len(packageBytes))
 
 	preview := map[string]any{"ettn": created.Ettn, "belgeNo": created.DocumentNumber}
 	encoded, _ := json.MarshalIndent(preview, "", "  ")

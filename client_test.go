@@ -167,7 +167,7 @@ func TestDispatchRequestShapeAndJPEncoding(t *testing.T) {
 		t.Errorf("callid should be UUID-shaped, got %q", rec.Form.Get("callid"))
 	}
 
-	// Farklı payload türleri
+	// Different payload types
 	for _, tc := range []struct {
 		payload any
 		want    string
@@ -335,7 +335,7 @@ func TestCommandSpecificSuccessAndFailureMarkers(t *testing.T) {
 		})
 	}
 
-	// Producer ve SMM kendi başarı cümlelerini ister.
+	// Producer and SMM require their own success messages.
 	for _, tc := range []struct {
 		name string
 		run  func(c *Client) error
@@ -373,7 +373,7 @@ func TestCommandSpecificSuccessAndFailureMarkers(t *testing.T) {
 		})
 	}
 
-	// Bilinmeyen komutlar: olumsuzluk işaretleri hata; belge gövdesi taranmaz.
+	// Unknown commands: negative markers are errors; the document body is not scanned.
 	unknownCases := []struct {
 		name    string
 		data    string
@@ -591,7 +591,7 @@ func TestGetDocumentHTMLPageAndPortalDefect(t *testing.T) {
 		t.Error("defect error must match ErrPortalDefect")
 	}
 	for _, substring := range []string{
-		"ETTN", "Serbest Meslek Makbuzu", "GetSelfEmployedReceipt",
+		"ETTN", "self-employed receipt", "GetSelfEmployedReceipt",
 		"DownloadDocument", "document.SelfEmployedReceipt",
 	} {
 		if !strings.Contains(apiErr.Message, substring) {
@@ -605,7 +605,7 @@ func TestDownloadDocumentTypesAndMagicBytes(t *testing.T) {
 	pdfBytes := []byte("%PDF-1.5\nfake-pdf-body")
 	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		belgeTip := rec.Query.Get("belgeTip")
-		// Portal her türde yanıltıcı biçimde application/json döner.
+		// The portal misleadingly returns application/json for every document type.
 		switch belgeTip {
 		case "FATURA", "MÜSTAHSİL MAKBUZU":
 			return http.StatusOK, "application/json", zipBytes

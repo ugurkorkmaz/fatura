@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// InvoiceItem, faturadaki bir mal/hizmet kalemidir. Tutarlar bu alanlardan
-// hesaplanır; çağıran ayrıca tutar girmez.
+// InvoiceItem is a goods/service line item on an invoice. Amounts are
+// calculated from these fields; callers do not enter amounts separately.
 type InvoiceItem struct {
 	Name              string
 	Quantity          float64
@@ -18,8 +18,8 @@ type InvoiceItem struct {
 	AdditionalTaxRate float64
 }
 
-// ComputedInvoiceItem, bir kalemin girdi alanlarıyla birlikte kuruş
-// hassasiyetinde hesaplanmış tutarlarını taşır.
+// ComputedInvoiceItem holds a line item's computed amounts at kuruş precision
+// along with its input fields.
 type ComputedInvoiceItem struct {
 	InvoiceItem
 	GrossAmount         float64
@@ -33,34 +33,34 @@ func computeLineItem(item InvoiceItem, index int) (ComputedInvoiceItem, error) {
 	at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 
 	if strings.TrimSpace(item.Name) == "" {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("name"), "Kalem adı boş olamaz.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("name"), "Item name cannot be empty.")
 	}
 	if strings.TrimSpace(item.Unit) == "" {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("unit"), "Birim kodu boş olamaz.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("unit"), "Unit code cannot be empty.")
 	}
 	if !isFinite(item.Quantity) || item.Quantity <= 0 {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("quantity"), "Miktar pozitif bir sayı olmalı.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("quantity"), "Quantity must be a positive number.")
 	}
 	if !isFinite(item.UnitPrice) || item.UnitPrice < 0 {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("unitPrice"), "Birim fiyat negatif olamaz.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("unitPrice"), "Unit price cannot be negative.")
 	}
 
 	grossMinor, err := ToMinor(item.Quantity * item.UnitPrice)
 	if err != nil {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("unitPrice"), "Birim fiyat sonlu bir sayı olmalı.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("unitPrice"), "Unit price must be a finite number.")
 	}
 	discountMinor, err := ApplyPercent(grossMinor, item.DiscountRate)
 	if err != nil {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("discountRate"), "İskonto oranı 0 ile 100 arasında bir yüzde olmalı.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("discountRate"), "Discount rate must be a percentage between 0 and 100.")
 	}
 	netMinor := grossMinor - discountMinor
 	vatMinor, err := ApplyPercent(netMinor, item.VATRate)
 	if err != nil {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("vatRate"), "KDV oranı 0 ile 100 arasında bir yüzde olmalı.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("vatRate"), "VAT rate must be a percentage between 0 and 100.")
 	}
 	additionalMinor, err := ApplyPercent(netMinor, item.AdditionalTaxRate)
 	if err != nil {
-		return ComputedInvoiceItem{}, singleIssueError("Fatura doğrulama başarısız", at("additionalTaxRate"), "Ek vergi oranı 0 ile 100 arasında bir yüzde olmalı.")
+		return ComputedInvoiceItem{}, singleIssueError("Invoice validation failed", at("additionalTaxRate"), "Additional tax rate must be a percentage between 0 and 100.")
 	}
 
 	return ComputedInvoiceItem{
@@ -73,7 +73,7 @@ func computeLineItem(item InvoiceItem, index int) (ComputedInvoiceItem, error) {
 	}, nil
 }
 
-// ComputeLineItem, tek bir fatura kalemini doğrulayıp hesaplar.
+// ComputeLineItem validates and computes a single invoice line item.
 func ComputeLineItem(item InvoiceItem) (ComputedInvoiceItem, error) {
 	return computeLineItem(item, 0)
 }
@@ -119,7 +119,7 @@ func computeLineItemForRead(item InvoiceItem) ComputedInvoiceItem {
 
 func computeInvoiceTotals(items []InvoiceItem) ([]ComputedInvoiceItem, InvoiceTotals, error) {
 	if len(items) == 0 {
-		return nil, InvoiceTotals{}, singleIssueError("Fatura doğrulama başarısız", "lineItems", "Fatura en az bir kalem içermeli.")
+		return nil, InvoiceTotals{}, singleIssueError("Invoice validation failed", "lineItems", "Invoice must contain at least one line item.")
 	}
 	lines := make([]ComputedInvoiceItem, 0, len(items))
 	for index, item := range items {

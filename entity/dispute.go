@@ -1,12 +1,12 @@
 package entity
 
-// İptal/itiraz talebi türü (portal `iptalItiraz`).
+// Cancellation/objection request kind (portal `iptalItiraz`).
 const (
 	DisputeKindCancellation = "0"
 	DisputeKindObjection    = "1"
 )
 
-// İptal/itiraz talebi durumu (portal `iptalItirazDurumu`).
+// Cancellation/objection request status (portal `iptalItirazDurumu`).
 const (
 	DisputeStatusCreated   = "0"
 	DisputeStatusAccepted  = "1"
@@ -14,13 +14,13 @@ const (
 	DisputeStatusCancelled = "3"
 )
 
-// Talebe verilen cevap (portal `talepCevabi`).
+// Response given to the request (portal `talepCevabi`).
 const (
 	DisputeAnswerAccept = "1"
 	DisputeAnswerReject = "2"
 )
 
-// DisputeRequest, gelen iptal/itiraz talebi listesinin bir satırıdır.
+// DisputeRequest is a row in the incoming cancellation/objection request list.
 type DisputeRequest struct {
 	DisputeID      string
 	DocumentNumber string
@@ -30,9 +30,9 @@ type DisputeRequest struct {
 	Method         string
 }
 
-// ToDisputeRequest, portalın ham talep satırını DisputeRequest'e çevirir.
-// Eksik alanlar güvenli varsayılanlara düşer: belge türü FATURA, tür iptal
-// ("0"), durum oluştu ("0"), yöntem boş.
+// ToDisputeRequest converts the portal's raw request row into DisputeRequest.
+// Missing fields fall back to safe defaults: document type FATURA, kind
+// cancellation ("0"), status created ("0"), and empty method.
 func ToDisputeRequest(raw map[string]any) DisputeRequest {
 	if raw == nil {
 		raw = map[string]any{}

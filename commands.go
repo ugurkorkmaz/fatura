@@ -2,8 +2,8 @@ package fatura
 
 import "regexp"
 
-// Sayfa adları portalın kendi ekran adlarıdır; her komut yalnızca belirli
-// sayfa adıyla kabul edilir.
+// Page names are the portal's own screen names; each command is accepted only
+// with a specific page name.
 const (
 	pageInvoiceForm         = "RG_BASITFATURA"
 	pageInteractiveDrafts   = "RG_BASITTASLAKLAR"
@@ -16,15 +16,15 @@ const (
 	pageSMSApproval         = "RG_SMSONAY"
 )
 
-// gibCommand, portalın dispatch endpoint'inde birlikte gönderilen cmd ve
-// pageName çiftidir. Tüm portal komutları bu dosyada toplanır.
+// gibCommand is the cmd and pageName pair sent together to the portal's
+// dispatch endpoint. All portal commands are collected in this file.
 type gibCommand struct {
 	Name string
 	Page string
 }
 
 var (
-	// Kimlik doğrulama (form gönderimi, dispatch değil).
+	// Authentication (form submission, not dispatch).
 	authLogin  = "login"
 	authLogout = "logout"
 
@@ -61,19 +61,20 @@ var (
 )
 
 const (
-	// HangiTipEArsiv, portalın standart e-Arşiv fatura türüdür.
+	// HangiTipEArsiv is the portal's standard e-Arşiv invoice type.
 	HangiTipEArsiv = "5000/30000"
-	// HangiTipBuyuk, portalın e-Arşiv Büyük fatura türüdür. Bu liste bir tür
-	// filtresi değil, fatura ve iki makbuz türünü birlikte içeren üst kümedir.
+	// HangiTipBuyuk is the portal's e-Arşiv Büyük (large) invoice type. This
+	// list is not a type filter but a superset containing invoices and both
+	// receipt types together.
 	HangiTipBuyuk = "Buyuk"
 
 	downloadCommand = "EARSIV_PORTAL_BELGE_INDIR"
 )
 
-// commandSuccessPatterns, düz string data döndüren komutlar için başarı
-// beyaz listesidir. Kayıtlı komutlarda metin kalıplardan birini içermek
-// zorundadır; "başarıyla tamamlanamamıştır" gibi olumsuz cümleler bu yüzden
-// başarı sayılmaz.
+// commandSuccessPatterns is the success allowlist for commands that return a
+// plain string data field. Registered commands must contain one of these
+// patterns; negative sentences such as "başarıyla tamamlanamamıştır" are
+// therefore not treated as success.
 var commandSuccessPatterns = map[string][]string{
 	cmdInvoiceCreate.Name:         {"Faturanız başarıyla oluşturulmuştur"},
 	cmdInvoiceDelete.Name:         {"fatura başarıyla silindi"},
@@ -81,16 +82,17 @@ var commandSuccessPatterns = map[string][]string{
 	cmdSelfEmployedCreate.Name:    {"Serbest Meslek Makbuzunuz başarıyla oluşturulmuştur"},
 }
 
-// documentCommands, düz string data alanı durum mesajı değil belge gövdesi
-// olan komutlardır; başarı/başarısızlık sezgisi bu komutlara uygulanmaz.
+// documentCommands are commands whose plain string data field is a document
+// body rather than a status message; success/failure heuristics do not apply
+// to these commands.
 var documentCommands = map[string]bool{
 	cmdInvoiceHTML.Name: true,
 }
 
-// retryableCommands, ağ hatası veya HTTP 5xx durumunda güvenle yeniden
-// denenebilecek salt okunur komutlardır. Oluşturma, silme, imzalama, talep
-// oluşturma/yanıtlama gibi mutasyonlar burada bilinçli olarak yoktur; onlar
-// her zaman en fazla bir kez gönderilir.
+// retryableCommands are read-only commands that can safely be retried on a
+// network error or HTTP 5xx. Mutations such as create, delete, sign, and
+// create/respond to a request are deliberately absent here; they are always
+// sent at most once.
 var retryableCommands = map[string]bool{
 	cmdDraftList.Name:          true,
 	cmdIncomingList.Name:       true,
@@ -116,7 +118,7 @@ var failureMarkerPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)başarısız`),
 	regexp.MustCompile(`(?i)reddedildi`),
 	regexp.MustCompile(`(?i)olumsuz`),
-	// Türkçe yeterlilik olumsuzluğu: tamamlanamadı, kaydedilemedi,
+	// Turkish capability/negative suffix: tamamlanamadı, kaydedilemedi,
 	// oluşturulamaz, düzenlenememiştir...
 	regexp.MustCompile(`(?i)(ama|eme)(dı|di|z|mış|miş)(tır|tir|dır|dir|sınız|siniz|nız|niz|lar|ler)?([^\p{L}]|$)`),
 	regexp.MustCompile(`(?i)e-Fatura kullanıcısı`),

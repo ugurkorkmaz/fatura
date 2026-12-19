@@ -23,7 +23,7 @@ func TestCreateAmbiguityReturnsCandidatesAndDoesNotRetry(t *testing.T) {
 		case "EARSIV_PORTAL_FATURA_OLUSTUR":
 			mu.Lock()
 			createCalls++
-			// Aynı alıcı/tarih ile iki yeni kayıt varmış gibi davran.
+			// Simulate two new records with the same buyer/date.
 			state = []map[string]any{
 				{
 					"ettn": "11111111-1111-4111-8111-000000000001", "belgeNumarasi": "A",
@@ -163,7 +163,7 @@ func TestCreateAfterListFailureReturnsAmbiguous(t *testing.T) {
 
 func TestConcurrentCreatesAreSerializedAndResolveDistinctDocuments(t *testing.T) {
 	client, _, state := newCreateTestPortal(t, nil, 25*time.Millisecond)
-	// State üzerinden iki eşzamanlı oluşturma aynı istemci üzerinden yapılır.
+	// Run two concurrent creates through the same client against the shared state.
 	var wg sync.WaitGroup
 	results := make(chan *entity.CreatedDocument, 2)
 	errs := make(chan error, 2)
@@ -193,7 +193,7 @@ func TestConcurrentCreatesAreSerializedAndResolveDistinctDocuments(t *testing.T)
 		t.Fatalf("results = %d", len(docs))
 	}
 	if docs[0].Ettn == docs[1].Ettn {
-		t.Errorf("ETTN'ler aynı: %s", docs[0].Ettn)
+		t.Errorf("ETTNs are identical: %s", docs[0].Ettn)
 	}
 	if got := len(state.snapshot()); got != 2 {
 		t.Errorf("portal state docs = %d, want 2", got)
@@ -222,7 +222,7 @@ func TestRetryOnlyForReadOnlyCommands(t *testing.T) {
 		t.Errorf("readCalls = %d, want 3", readCalls)
 	}
 
-	// Mutasyon komutu (oluşturma) 500 dönse bile yalnızca bir kez gönderilir.
+	// A mutation command (create) is sent only once even if it returns 500.
 	var createCalls int
 	_, mutationPortal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		cmd := rec.Form.Get("cmd")

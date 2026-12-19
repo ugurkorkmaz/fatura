@@ -13,7 +13,8 @@ import (
 	"github.com/ugurkorkmaz/fatura/entity/enum/method"
 )
 
-// CancellationRequestInput, onaylanmış bir belge için iptal talebi girdisidir.
+// CancellationRequestInput is the input for a cancellation request for an
+// approved document.
 type CancellationRequestInput struct {
 	Ettn           string
 	Reason         string
@@ -21,10 +22,10 @@ type CancellationRequestInput struct {
 	DocumentType   string
 }
 
-// ObjectionRequest, onaylanmış bir belgeye yapılacak itiraz talebinin
-// alanlarını taşır. ReferenceDocumentDate portal tarafından "GG/AA/YYYY"
-// biçiminde gönderilir; Method, entity/enum/method paketindeki NOTER,
-// TAAHHUTLU_MEKTUP, TELGRAF veya KEP değerlerinden biri olmalıdır.
+// ObjectionRequest holds the fields of an objection request against an
+// approved document. ReferenceDocumentDate is sent to the portal in
+// "DD/MM/YYYY" format; Method must be one of the NOTER, TAAHHUTLU_MEKTUP,
+// TELGRAF, or KEP values from the entity/enum/method package.
 type ObjectionRequest struct {
 	Ettn                  string
 	Method                method.Type
@@ -35,9 +36,10 @@ type ObjectionRequest struct {
 	DocumentType          string
 }
 
-// IncomingObjectionRequest, adınıza düzenlenmiş bir belgeye yapılacak itiraz
-// talebidir. Kendi belgenize itirazın yedi alanlı yüküne ek olarak dört alan
-// daha taşır ve RG_ALICI_TASLAKLAR sayfasına gönderilir.
+// IncomingObjectionRequest is an objection request against a document issued
+// in your name. In addition to the seven-field payload of an objection to your
+// own document, it carries four more fields and is sent to the
+// RG_ALICI_TASLAKLAR page.
 type IncomingObjectionRequest struct {
 	ObjectionRequest
 	InvoiceOID                string
@@ -46,8 +48,8 @@ type IncomingObjectionRequest struct {
 	DocumentNumber            string
 }
 
-// DisputeResponseInput, size gelen bir iptal/itiraz talebine verilen cevaptır.
-// Ret cevabında RejectionReason zorunludur.
+// DisputeResponseInput is the response to a cancellation/objection request
+// received by you. RejectionReason is required for a rejection response.
 type DisputeResponseInput struct {
 	DisputeID       string
 	Answer          string
@@ -68,7 +70,7 @@ func disposeValidationError(issues []entity.ValidationIssue) error {
 		parts = append(parts, issue.Message)
 	}
 	return &entity.ValidationError{
-		Message: "Talep doğrulama başarısız: " + strings.Join(parts, " | "),
+		Message: "Request validation failed: " + strings.Join(parts, " | "),
 		Issues:  issues,
 	}
 }
@@ -76,10 +78,10 @@ func disposeValidationError(issues []entity.ValidationIssue) error {
 func validateCancellation(input CancellationRequestInput) error {
 	issues := make([]entity.ValidationIssue, 0, 2)
 	if isBlank(input.Ettn) {
-		issues = append(issues, entity.ValidationIssue{Path: "ettn", Message: "ETTN boş olamaz."})
+		issues = append(issues, entity.ValidationIssue{Path: "ettn", Message: "ETTN cannot be empty."})
 	}
 	if isBlank(input.Reason) {
-		issues = append(issues, entity.ValidationIssue{Path: "reason", Message: "Lütfen açıklama alanına iptal gerekçenizi yazınız."})
+		issues = append(issues, entity.ValidationIssue{Path: "reason", Message: "Please enter the cancellation reason in the explanation field."})
 	}
 	return disposeValidationError(issues)
 }
@@ -87,24 +89,24 @@ func validateCancellation(input CancellationRequestInput) error {
 func objectionCommonIssues(input ObjectionRequest) []entity.ValidationIssue {
 	issues := make([]entity.ValidationIssue, 0, 4)
 	if isBlank(input.Ettn) {
-		issues = append(issues, entity.ValidationIssue{Path: "ettn", Message: "ETTN boş olamaz."})
+		issues = append(issues, entity.ValidationIssue{Path: "ettn", Message: "ETTN cannot be empty."})
 	}
 	if isBlank(input.ReferenceDocumentID) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "referenceDocumentId",
-			Message: "Lütfen itiraz tebligatının belge sayısını giriniz.",
+			Message: "Please enter the document number of the objection notice.",
 		})
 	}
 	if input.ReferenceDocumentDate.IsZero() {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "referenceDocumentDate",
-			Message: "Lütfen itiraz tebligatının belge tarihini giriniz.",
+			Message: "Please enter the document date of the objection notice.",
 		})
 	}
 	if isBlank(input.Explanation) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "reason",
-			Message: "Lütfen açıklama alanına itiraz gerekçenizi yazınız.",
+			Message: "Please enter the objection reason in the explanation field.",
 		})
 	}
 	return issues
@@ -119,27 +121,27 @@ func validateIncomingObjection(input IncomingObjectionRequest) error {
 	if isBlank(input.InvoiceOID) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "invoiceOid",
-			Message: "Faturanın portal içi kaydı (invoiceOid) boş olamaz.",
+			Message: "The invoice's portal record (invoiceOid) cannot be empty.",
 		})
 	}
 	if isBlank(input.SellerTaxOrIdentityNumber) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "sellerTaxOrIdentityNumber",
-			Message: "Belgeyi düzenleyen satıcının VKN veya TCKN bilgisi boş olamaz.",
+			Message: "The seller's tax or identity number (VKN/TCKN) that issued the document cannot be empty.",
 		})
 	}
 	if isBlank(input.DocumentNumber) {
-		issues = append(issues, entity.ValidationIssue{Path: "documentNumber", Message: "Belge numarası boş olamaz."})
+		issues = append(issues, entity.ValidationIssue{Path: "documentNumber", Message: "Document number cannot be empty."})
 	}
 	if math.IsNaN(input.TotalAmount) || math.IsInf(input.TotalAmount, 0) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "totalAmount",
-			Message: "Toplam tutar geçerli, sonlu bir sayı olmalı.",
+			Message: "Total amount must be a valid, finite number.",
 		})
 	} else if input.TotalAmount < 0 {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "totalAmount",
-			Message: "Toplam tutar negatif olamaz.",
+			Message: "Total amount cannot be negative.",
 		})
 	}
 	return disposeValidationError(issues)
@@ -148,12 +150,12 @@ func validateIncomingObjection(input IncomingObjectionRequest) error {
 func validateDisputeResponse(input DisputeResponseInput) error {
 	issues := make([]entity.ValidationIssue, 0, 1)
 	if isBlank(input.DisputeID) {
-		issues = append(issues, entity.ValidationIssue{Path: "disputeId", Message: "Talep kimliği boş olamaz."})
+		issues = append(issues, entity.ValidationIssue{Path: "disputeId", Message: "Request ID cannot be empty."})
 	}
 	if input.Answer == entity.DisputeAnswerReject && isBlank(input.RejectionReason) {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "rejectionReason",
-			Message: "Lütfen açıklama alanına ret gerekçenizi yazınız.",
+			Message: "Please enter the rejection reason in the explanation field.",
 		})
 	}
 	return disposeValidationError(issues)
@@ -173,15 +175,15 @@ func defaultDocumentType(value string) string {
 	return value
 }
 
-// CreateCancellationRequest, onaylanmış bir e-Arşiv faturası için iptal
-// talebi oluşturur. Varsayılan onay durumu Onaylandı, belge türü FATURA'dır.
-// Portal bu talebi yalnızca onaylı belgelerde ve belge başına bir kez kabul
-// eder.
+// CreateCancellationRequest creates a cancellation request for an approved
+// e-Arşiv invoice. The default approval status is Onaylandı (approved) and the
+// document type is FATURA. The portal accepts this request only for approved
+// documents and only once per document.
 func (c *Client) CreateCancellationRequest(ctx context.Context, ettn, explanation string) error {
 	return c.CreateCancellation(ctx, CancellationRequestInput{Ettn: ettn, Reason: explanation})
 }
 
-// CreateCancellation, seçenekli iptal talebi oluşturur.
+// CreateCancellation creates a cancellation request with options.
 func (c *Client) CreateCancellation(ctx context.Context, input CancellationRequestInput) error {
 	if err := validateCancellation(input); err != nil {
 		return err
@@ -201,9 +203,9 @@ func (c *Client) CreateCancellation(ctx context.Context, input CancellationReque
 	return err
 }
 
-// CreateObjectionRequest, onaylanmış bir belgeye itiraz talebi oluşturur
-// (yedi alanlı yük, RG_TASLAKLAR). Adınıza düzenlenmiş bir belge için
-// CreateIncomingObjectionRequest kullanın.
+// CreateObjectionRequest creates an objection request against an approved
+// document (seven-field payload, RG_TASLAKLAR). For a document issued in your
+// name, use CreateIncomingObjectionRequest.
 func (c *Client) CreateObjectionRequest(ctx context.Context, req ObjectionRequest) error {
 	if err := validateObjection(req); err != nil {
 		return err
@@ -229,8 +231,8 @@ func (c *Client) CreateObjectionRequest(ctx context.Context, req ObjectionReques
 	return err
 }
 
-// CreateIncomingObjectionRequest, adınıza düzenlenmiş bir belgeye itiraz
-// talebi oluşturur (on bir alanlı yük, RG_ALICI_TASLAKLAR).
+// CreateIncomingObjectionRequest creates an objection request against a
+// document issued in your name (eleven-field payload, RG_ALICI_TASLAKLAR).
 func (c *Client) CreateIncomingObjectionRequest(ctx context.Context, req IncomingObjectionRequest) error {
 	if err := validateIncomingObjection(req); err != nil {
 		return err
@@ -269,9 +271,9 @@ func (c *Client) CreateIncomingObjectionRequest(ctx context.Context, req Incomin
 	return err
 }
 
-// RespondToDisputeRequest, size gelen bir iptal/itiraz talebini kabul eder
-// (Answer "1") veya gerekçeyle reddeder (Answer "2"). Ret cevabında
-// RejectionReason zorunludur.
+// RespondToDisputeRequest accepts (Answer "1") or rejects with a reason
+// (Answer "2") a cancellation/objection request received by you.
+// RejectionReason is required for a rejection response.
 func (c *Client) RespondToDisputeRequest(ctx context.Context, input DisputeResponseInput) error {
 	if err := validateDisputeResponse(input); err != nil {
 		return err
@@ -291,10 +293,10 @@ func (c *Client) RespondToDisputeRequest(ctx context.Context, input DisputeRespo
 	return err
 }
 
-// ListRequests, verilen tarih aralığındaki gelen iptal/itiraz taleplerini
-// ham JSON dizisi olarak döner (geriye dönük uyumluluk için). Eşlenmiş
-// satırlar için ListDisputeRequests kullanın. Portalın dizi içinde
-// döndürdüğü hata satırları *APIError'e çevrilir.
+// ListRequests returns the incoming cancellation/objection requests in the
+// given date range as a raw JSON array (for backward compatibility). Use
+// ListDisputeRequests for mapped rows. Error rows returned by the portal inside
+// the array are converted to *APIError.
 func (c *Client) ListRequests(ctx context.Context, start, end time.Time) (json.RawMessage, error) {
 	rows, err := c.fetchDisputeRows(ctx, start, end)
 	if err != nil {
@@ -303,8 +305,8 @@ func (c *Client) ListRequests(ctx context.Context, start, end time.Time) (json.R
 	return rows, nil
 }
 
-// ListDisputeRequests, gelen iptal/itiraz taleplerini eşlenmiş satırlara
-// çevirerek döner. Eksik alanlar güvenli varsayılanlara düşer.
+// ListDisputeRequests returns incoming cancellation/objection requests converted
+// to mapped rows. Missing fields fall back to safe defaults.
 func (c *Client) ListDisputeRequests(ctx context.Context, start, end time.Time) ([]entity.DisputeRequest, error) {
 	rawRows, err := c.fetchDisputeRows(ctx, start, end)
 	if err != nil {
@@ -372,9 +374,9 @@ func (c *Client) normalizeRequestList(cmd gibCommand, data json.RawMessage) (jso
 		}
 	}
 	if trimmed[0] != '[' {
-		// Portal dizi yerine bir durum metni/nesnesi döndürebilir; Y
-		// davranışı bu durumda boş liste döner (gerçek hatalar zarf
-		// katmanında yakalanır).
+		// The portal may return a status text/object instead of an array; in
+		// this case the behavior is to return an empty list (actual errors are
+		// caught in the envelope layer).
 		return json.RawMessage("[]"), nil
 	}
 	var rows []json.RawMessage

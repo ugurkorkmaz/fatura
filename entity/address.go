@@ -1,7 +1,7 @@
 package entity
 
-// Address, portal belgelerinde ortak adres alanlarını taşır. Ülke
-// verilmezse "Türkiye" gönderilir.
+// Address holds the common address fields used in portal documents. If no
+// country is provided, "Türkiye" is sent.
 type Address struct {
 	Country        string
 	City           string
@@ -14,7 +14,7 @@ type Address struct {
 	PostalCode     string
 }
 
-// Contact, fatura alıcısının iletişim bilgilerini taşır.
+// Contact holds the contact information of the invoice buyer.
 type Contact struct {
 	Phone   string
 	Fax     string
@@ -22,7 +22,7 @@ type Contact struct {
 	Website string
 }
 
-// Buyer, faturanın kesildiği alıcıyı temsil eder.
+// Buyer represents the buyer to whom the invoice is issued.
 type Buyer struct {
 	TaxOrIdentityNumber string
 	Title               string
@@ -33,7 +33,7 @@ type Buyer struct {
 	Contact             Contact
 }
 
-// CreatedDocument, portalda oluşturulan belgenin kimlik özetidir.
+// CreatedDocument is an identity summary of a document created on the portal.
 type CreatedDocument struct {
 	Ettn           string
 	DocumentNumber string

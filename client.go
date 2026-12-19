@@ -16,14 +16,14 @@ import (
 )
 
 const (
-	// ProductionBaseURL, canlı e-Arşiv Portal adresidir.
+	// ProductionBaseURL is the live e-Arşiv Portal address.
 	ProductionBaseURL = "https://earsivportal.efatura.gov.tr"
-	// TestBaseURL, test e-Arşiv Portal adresidir.
+	// TestBaseURL is the test e-Arşiv Portal address.
 	TestBaseURL = "https://earsivportaltest.efatura.gov.tr"
 
-	// DefaultUserAgent, portalın otomasyon kokan boş User-Agent isteklerini
-	// reddetmemesi için kullanılan tarayıcı benzeri varsayılan değerdir.
-	// WithUserAgent ile değiştirilebilir.
+	// DefaultUserAgent is the browser-like default value used so the portal
+	// does not reject empty User-Agent requests that look automated.
+	// It can be changed with WithUserAgent.
 	DefaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 	defaultTimeout      = 30 * time.Second
@@ -32,13 +32,13 @@ const (
 	maxResponseSize     = 64 << 20 // 64 MiB
 )
 
-// Environment, istemcinin hangi portal ortamına bağlanacağını belirler.
+// Environment determines which portal environment the client connects to.
 type Environment int
 
 const (
-	// Production, canlı portaldır.
+	// Production is the live portal.
 	Production Environment = iota
-	// Test, test portalıdır.
+	// Test is the test portal.
 	Test
 )
 
@@ -56,11 +56,11 @@ func (e Environment) baseURL() string {
 	return ProductionBaseURL
 }
 
-// Option, Client oluştururken uygulanan ayarlardan biridir.
+// Option is one of the settings applied while creating a Client.
 type Option func(*Client)
 
-// WithHTTPClient, isteklerde kullanılacak HTTP istemcisini değiştirir.
-// Zaman aşımı yine Client üzerindeki ayarla her isteğe uygulanır.
+// WithHTTPClient changes the HTTP client used for requests.
+// The timeout on the Client is still applied to every request.
 func WithHTTPClient(httpClient *http.Client) Option {
 	return func(c *Client) {
 		if httpClient != nil {
@@ -69,8 +69,8 @@ func WithHTTPClient(httpClient *http.Client) Option {
 	}
 }
 
-// WithTimeout, her istek için varsayılan zaman aşımını belirler.
-// Pozitif olmayan değerler yok sayılır.
+// WithTimeout sets the default timeout for each request.
+// Non-positive values are ignored.
 func WithTimeout(timeout time.Duration) Option {
 	return func(c *Client) {
 		if timeout > 0 {
@@ -79,11 +79,11 @@ func WithTimeout(timeout time.Duration) Option {
 	}
 }
 
-// WithRetry, yalnızca salt okunur (idempotent) istekler için yeniden deneme
-// politikasını belirler. attempts ilk deneme dahil toplam deneme sayısıdır;
-// backoff ilk bekleme süresidir ve her denemede iki katına çıkar. Oluşturma,
-// silme, imzalama gibi mutasyon komutları bu ayardan bağımsız olarak her
-// zaman en fazla bir kez gönderilir.
+// WithRetry sets the retry policy for read-only (idempotent) requests only.
+// attempts is the total number of attempts including the first one; backoff is
+// the initial wait duration and doubles on each attempt. Mutation commands such
+// as create, delete, and sign are always sent at most once, regardless of this
+// setting.
 func WithRetry(attempts int, backoff time.Duration) Option {
 	return func(c *Client) {
 		if attempts > 0 {
@@ -95,7 +95,7 @@ func WithRetry(attempts int, backoff time.Duration) Option {
 	}
 }
 
-// WithEnvironment, portal ortamını seçer.
+// WithEnvironment selects the portal environment.
 func WithEnvironment(env Environment) Option {
 	return func(c *Client) {
 		if c.customBaseURL == "" {
@@ -107,7 +107,7 @@ func WithEnvironment(env Environment) Option {
 	}
 }
 
-// WithBaseURL, portal adresini tamamen değiştirir (ör. test sunucusu).
+// WithBaseURL completely replaces the portal address (e.g. a test server).
 func WithBaseURL(baseURL string) Option {
 	return func(c *Client) {
 		if trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/"); trimmed != "" {
@@ -117,15 +117,15 @@ func WithBaseURL(baseURL string) Option {
 	}
 }
 
-// WithUserAgent, isteklerde gönderilecek User-Agent değerini ayarlar.
+// WithUserAgent sets the User-Agent value sent with requests.
 func WithUserAgent(userAgent string) Option {
 	return func(c *Client) {
 		c.userAgent = strings.TrimSpace(userAgent)
 	}
 }
 
-// Client, GİB e-Arşiv Portal istemcisidir. Tüm genel metotları
-// context.Context alır ve eşzamanlı kullanıma uygundur.
+// Client is a GİB e-Arşiv Portal client. All its public methods take a
+// context.Context and are safe for concurrent use.
 type Client struct {
 	env           Environment
 	baseURL       string
@@ -143,7 +143,7 @@ type Client struct {
 	createSem  chan struct{}
 }
 
-// NewClient, canlı portal için yeni bir istemci döner.
+// NewClient returns a new client for the live portal.
 func NewClient(opts ...Option) *Client {
 	c := &Client{
 		env:           Production,
@@ -175,7 +175,7 @@ func NewClient(opts ...Option) *Client {
 	return c
 }
 
-// NewTestClient, test portalı için yeni bir istemci döner.
+// NewTestClient returns a new client for the test portal.
 func NewTestClient(opts ...Option) *Client {
 	all := make([]Option, 0, len(opts)+1)
 	all = append(all, WithEnvironment(Test))
@@ -183,7 +183,7 @@ func NewTestClient(opts ...Option) *Client {
 	return NewClient(all...)
 }
 
-// Token, istemcinin etkin oturum token'ını döner.
+// Token returns the client's active session token.
 func (c *Client) Token() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -206,10 +206,10 @@ func (c *Client) endpoint(path string) string {
 	return c.baseURL + path
 }
 
-// acquireCreateLock, belge oluşturma + ETTN çözümü dizisini aynı istemci
-// üzerinde sıraya sokar. Böylece anlık görüntü farkı aynı istemciden gelen
-// eşzamanlı oluşturmalarda birbirine karışmaz. Farklı istemciler/süreçler
-// arası eşzamanlılık hâlâ belirsizlik hatasına düşebilir.
+// acquireCreateLock serializes the document creation + ETTN resolution
+// sequence on the same client. This way snapshot differences from concurrent
+// creates on the same client do not get mixed up. Concurrency across different
+// clients/processes can still result in ambiguity errors.
 func (c *Client) acquireCreateLock(ctx context.Context) (func(), error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -223,7 +223,7 @@ func (c *Client) acquireCreateLock(ctx context.Context) (func(), error) {
 	case <-ctx.Done():
 		return nil, &APIError{
 			Op:      "create",
-			Message: "belge oluşturma sırası beklenirken context iptal edildi",
+			Message: "context canceled while waiting in document creation queue",
 			Err:     ctx.Err(),
 		}
 	}
@@ -243,10 +243,10 @@ func sleepWithContext(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-// request, portalın herhangi bir HTTP uç noktasına istek atar. retryable true
-// ise ve yalnızca ağ hatası / HTTP 5xx oluşursa yapılandırılmış deneme sayısı
-// kadar üstel geri çekilmeyle dener; portalın HTTP 200 iş kuralı hataları
-// yeniden denenmez.
+// request sends a request to any HTTP endpoint of the portal. If retryable is
+// true and only a network error or HTTP 5xx occurs, it tries up to the
+// configured number of attempts with exponential backoff; business-rule
+// errors returned by the portal with HTTP 200 are not retried.
 func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page string, retryable bool) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -352,10 +352,10 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 	return nil, lastErr
 }
 
-// redactRequestError, ağ hatalarındaki URL'lerde bulunabilecek oturum
-// token'ını hata metninden temizler. Özellikle belge indirme GET isteği token'ı
-// sorgu dizesinde taşır; bu hata günlüğe yazılırsa token sızabileceği için
-// URL'deki token değeri maskelenir.
+// redactRequestError removes the session token that may appear in URLs in
+// network errors from the error text. In particular, the download GET request
+// carries the token in the query string; if this error is logged, the token
+// could leak, so the token value in the URL is masked.
 func redactRequestError(err error) error {
 	if err == nil {
 		return nil
@@ -375,7 +375,7 @@ func redactRequestError(err error) error {
 	}
 	text := err.Error()
 	if strings.Contains(text, "token=") {
-		// url.Error dışındaki sarmalanmış hatalar için kaba ama güvenli maske.
+		// Rough but safe masking for wrapped errors other than url.Error.
 		for strings.Contains(text, "token=") {
 			start := strings.Index(text, "token=") + len("token=")
 			end := start

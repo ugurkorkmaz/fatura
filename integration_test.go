@@ -18,7 +18,7 @@ func integrationClient(t *testing.T) *Client {
 	username := os.Getenv("FATURA_TEST_USER")
 	password := os.Getenv("FATURA_TEST_PASS")
 	if username == "" || password == "" {
-		t.Skip("FATURA_TEST_USER ve FATURA_TEST_PASS tanımlı değil; canlı test atlandı")
+		t.Skip("FATURA_TEST_USER and FATURA_TEST_PASS are not set; skipping live test")
 	}
 	client := NewTestClient(WithTimeout(45 * time.Second))
 	if err := client.Login(context.Background(), username, password); err != nil {
@@ -41,7 +41,7 @@ func TestIntegrationUserAndListing(t *testing.T) {
 		t.Fatalf("GetUser: %v", err)
 	}
 	if user.VknTckn == "" {
-		t.Error("kullanıcı VKN/TCKN boş döndü")
+		t.Error("user VKN/TCKN came back empty")
 	}
 
 	now := time.Now()
@@ -49,9 +49,9 @@ func TestIntegrationUserAndListing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListDrafts: %v", err)
 	}
-	t.Logf("bugün listelenen taslak sayısı: %d", len(docs))
+	t.Logf("drafts listed today: %d", len(docs))
 	for _, doc := range docs {
-		t.Logf("belge: ettn=%s tür=%s durum=%s tarih=%s", doc.Ettn, doc.DocumentType, doc.ApprovalStatus, doc.Date)
+		t.Logf("document: ettn=%s type=%s status=%s date=%s", doc.Ettn, doc.DocumentType, doc.ApprovalStatus, doc.Date)
 	}
 
 	if _, err := client.ListDisputeRequests(ctx, now, now); err != nil {
@@ -65,13 +65,13 @@ func TestIntegrationLookupRecipient(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LookupRecipient: %v", err)
 	}
-	t.Logf("alıcı sorgusu: unvan=%q adi=%q soyadi=%q", info.Unvan, info.Adi, info.Soyadi)
+	t.Logf("recipient lookup: title=%q first=%q last=%q", info.Unvan, info.Adi, info.Soyadi)
 }
 
 func integrationWriteClient(t *testing.T) *Client {
 	t.Helper()
 	if os.Getenv("FATURA_INTEGRATION_WRITE") != "1" {
-		t.Skip("yazma testleri için FATURA_INTEGRATION_WRITE=1 gerekli")
+		t.Skip("FATURA_INTEGRATION_WRITE=1 is required for write tests")
 	}
 	return integrationClient(t)
 }
@@ -104,7 +104,7 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 	if len(created.Ettn) != 36 || created.DocumentNumber == "" {
 		t.Fatalf("created = %#v", created)
 	}
-	t.Logf("oluşturulan fatura: ettn=%s belgeNo=%s tarih=%s durum=%s",
+	t.Logf("created invoice: ettn=%s documentNo=%s date=%s status=%s",
 		created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
 	detail, err := client.GetInvoice(ctx, created.Ettn)
@@ -112,7 +112,7 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 		t.Fatalf("GetInvoice: %v", err)
 	}
 	if detail.Buyer.TaxOrIdentityNumber != "11111111111" {
-		t.Errorf("alıcı VKN = %q", detail.Buyer.TaxOrIdentityNumber)
+		t.Errorf("buyer VKN = %q", detail.Buyer.TaxOrIdentityNumber)
 	}
 
 	html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)
@@ -120,7 +120,7 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 		t.Fatalf("GetDocumentHTML: %v", err)
 	}
 	if len(html) < 1000 {
-		t.Errorf("HTML beklenenden kısa: %d", len(html))
+		t.Errorf("HTML is shorter than expected: %d", len(html))
 	}
 
 	zipBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.Invoice)
@@ -128,7 +128,7 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 		t.Fatalf("DownloadDocument: %v", err)
 	}
 	if len(zipBytes) < 4 || string(zipBytes[:2]) != "PK" {
-		t.Errorf("indirilen paket ZIP değil: %q", zipBytes[:minInt(4, len(zipBytes))])
+		t.Errorf("downloaded package is not a ZIP: %q", zipBytes[:minInt(4, len(zipBytes))])
 	}
 
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -144,7 +144,7 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("oluşturulan fatura listede bulunamadı: %s", created.Ettn)
+		t.Errorf("created invoice not found in list: %s", created.Ettn)
 	}
 }
 
@@ -178,17 +178,17 @@ func TestIntegrationCreateProducerReceiptLifecycle(t *testing.T) {
 		t.Fatalf("GetProducerReceipt: %v", err)
 	}
 	if detail.Producer.TaxOrIdentityNumber != "11111111111" {
-		t.Errorf("müstahsil VKN = %q", detail.Producer.TaxOrIdentityNumber)
+		t.Errorf("producer VKN = %q", detail.Producer.TaxOrIdentityNumber)
 	}
 	if detail.Totals.PayableAmount != 955 {
-		t.Errorf("ödenecek tutar = %v, want 955", detail.Totals.PayableAmount)
+		t.Errorf("payable amount = %v, want 955", detail.Totals.PayableAmount)
 	}
 	zipBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.ProducerReceipt)
 	if err != nil {
 		t.Fatalf("DownloadDocument(ProducerReceipt): %v", err)
 	}
 	if len(zipBytes) < 2 || string(zipBytes[:2]) != "PK" {
-		t.Errorf("müstahsil paketi ZIP değil")
+		t.Errorf("producer receipt package is not a ZIP")
 	}
 }
 
@@ -219,17 +219,17 @@ func TestIntegrationCreateSelfEmployedReceiptLifecycle(t *testing.T) {
 		t.Fatalf("GetSelfEmployedReceipt: %v", err)
 	}
 	if detail.Description != "E2E serbest meslek makbuzu" {
-		t.Errorf("açıklama = %q", detail.Description)
+		t.Errorf("description = %q", detail.Description)
 	}
 	if detail.Totals.NetReceived != 900 {
-		t.Errorf("net alınan = %v, want 900", detail.Totals.NetReceived)
+		t.Errorf("net received = %v, want 900", detail.Totals.NetReceived)
 	}
 	pdfBytes, err := client.DownloadDocument(ctx, created.Ettn, created.ApprovalStatus, document.SelfEmployedReceipt)
 	if err != nil {
 		t.Fatalf("DownloadDocument(SelfEmployedReceipt): %v", err)
 	}
 	if len(pdfBytes) < 5 || string(pdfBytes[:5]) != "%PDF-" {
-		t.Errorf("SMM indirmesi PDF değil")
+		t.Errorf("self-employed receipt download is not a PDF")
 	}
 }
 

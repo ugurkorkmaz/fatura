@@ -18,7 +18,7 @@ const (
 	Damga5035
 	OzelIletisim
 	OzelIletisim5035
-	KDVTevkifat // Tevkifat
+	KDVTevkifat // Withholding
 	BSMV4961
 	BorsaTescil
 	EnerjiFonu
@@ -28,10 +28,10 @@ const (
 	TKKullanim
 	TKRuhsat
 	CevreTemizlik
-	GVStopaj          // Stopaj
-	KVStopaj          // Stopaj
-	MeraFonu          // Stopaj
-	OTV1ListeTevkifat // Tevkifat
+	GVStopaj          // Stoppage
+	KVStopaj          // Stoppage
+	MeraFonu          // Stoppage
+	OTV1ListeTevkifat // Withholding
 	BelOdHalRusum
 	Konaklama
 	SGKPrim

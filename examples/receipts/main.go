@@ -1,6 +1,6 @@
-// Müstahsil ve serbest meslek makbuzu payload'larının yerel olarak nasıl
-// hesaplandığını gösterir. Ağa çıkmaz; yalnızca doğrulama ve payload üretimi
-// yapar.
+// Shows how producer and self-employed receipt payloads are calculated locally.
+// It makes no network calls; it only performs validation and payload
+// generation.
 package main
 
 import (
@@ -25,9 +25,9 @@ func main() {
 	}
 	producerPayload, err := producer.PortalPayload()
 	if err != nil {
-		log.Fatalf("müstahsil payload: %v", err)
+		log.Fatalf("producer receipt payload: %v", err)
 	}
-	printJSON("Müstahsil makbuzu payload'ı", producerPayload)
+	printJSON("Producer receipt payload", producerPayload)
 
 	smm := &entity.SelfEmployedReceipt{
 		Date:        "05/09/2026",
@@ -41,9 +41,9 @@ func main() {
 	}
 	smmPayload, err := smm.PortalPayload()
 	if err != nil {
-		log.Fatalf("SMM payload: %v", err)
+		log.Fatalf("self-employed receipt payload: %v", err)
 	}
-	printJSON("Serbest meslek makbuzu payload'ı", smmPayload)
+	printJSON("Self-employed receipt payload", smmPayload)
 }
 
 func printJSON(title string, value any) {

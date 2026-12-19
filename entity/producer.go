@@ -5,17 +5,17 @@ import (
 	"strings"
 )
 
-// Producer, müstahsil makbuzunda üreticiyi (portalda alici* alanları)
-// temsil eder.
+// Producer represents the producer on a producer receipt (the portal's alici*
+// fields).
 type Producer struct {
 	TaxOrIdentityNumber string
 	FirstName           string
 	LastName            string
 }
 
-// ProducerReceiptTotals, müstahsil makbuzunun belge düzeyi toplamlarını
-// taşır. Faturadan farklı olarak kesintiler toplama eklenmez, ödenecek
-// tutardan düşülür.
+// ProducerReceiptTotals holds the document-level totals of a producer
+// receipt. Unlike an invoice, deductions are not added to the total; they are
+// subtracted from the amount payable.
 type ProducerReceiptTotals struct {
 	LineTotal     float64
 	TaxAmounts    ProducerReceiptTaxAmounts
@@ -24,9 +24,9 @@ type ProducerReceiptTotals struct {
 	PayableAmount float64
 }
 
-// ProducerReceipt, EARSIV_PORTAL_MUSTAHSIL_OLUSTUR komutuna gönderilecek
-// müstahsil makbuzu girdisidir. ETTN/UUID ve hesaplanan belge toplamları
-// payload'da yer almaz.
+// ProducerReceipt is the producer receipt input to be sent to the
+// EARSIV_PORTAL_MUSTAHSIL_OLUSTUR command. ETTN/UUID and calculated document
+// totals are not included in the payload.
 type ProducerReceipt struct {
 	DocumentNumber string
 	Date           string
@@ -39,8 +39,9 @@ type ProducerReceipt struct {
 	LineItems      []ProducerItem
 }
 
-// ProducerReceiptDetail, EARSIV_PORTAL_MUSTAHSIL_GETIR yanıtından okunan
-// makbuz detayıdır. Tutarlar yeniden hesaplanmaz; portalın kaydı okunur.
+// ProducerReceiptDetail is the receipt detail read from the
+// EARSIV_PORTAL_MUSTAHSIL_GETIR response. Amounts are not recalculated; the
+// portal's record is read.
 type ProducerReceiptDetail struct {
 	Ettn           string
 	DocumentNumber string
@@ -56,11 +57,11 @@ type ProducerReceiptDetail struct {
 	Raw            map[string]any
 }
 
-// Validate, müstahsil makbuzunu portala göndermeden önce doğrular ve tüm
-// sorunları tek hatada toplar.
+// Validate validates the producer receipt before sending it to the portal and
+// collects all issues in a single error.
 func (p *ProducerReceipt) Validate() error {
 	if p == nil {
-		return singleIssueError("Müstahsil makbuzu doğrulama başarısız", "", "Makbuz boş olamaz.")
+		return singleIssueError("Producer receipt validation failed", "", "Receipt cannot be nil.")
 	}
 	issues := make([]ValidationIssue, 0)
 	add := func(path, message string) {
@@ -68,52 +69,54 @@ func (p *ProducerReceipt) Validate() error {
 	}
 
 	if !IsValidTaxOrIdentityNumber(p.Producer.TaxOrIdentityNumber) {
-		add("producer.taxOrIdentityNumber", "VKN 10 haneli, TCKN 11 haneli ve yalnızca rakamlardan oluşmalı.")
+		add("producer.taxOrIdentityNumber", "VKN must be 10 digits and TCKN 11 digits, containing only digits.")
 	}
 	hasName := strings.TrimSpace(p.Producer.FirstName) != "" || strings.TrimSpace(p.Producer.LastName) != ""
 	if !hasName {
-		add("producer", "Müstahsilin adı veya soyadı verilmeli.")
+		add("producer", "The producer's first or last name must be provided.")
 	}
 	if len(p.LineItems) == 0 {
-		add("lineItems", "Makbuz en az bir kalem içermeli.")
+		add("lineItems", "Receipt must contain at least one line item.")
 	}
 	for index, item := range p.LineItems {
 		at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 		if strings.TrimSpace(item.Name) == "" {
-			add(at("name"), "Kalem adı boş olamaz.")
+			add(at("name"), "Item name cannot be empty.")
 		}
 		if strings.TrimSpace(item.Unit) == "" {
-			add(at("unit"), "Birim kodu boş olamaz.")
+			add(at("unit"), "Unit code cannot be empty.")
 		}
 		if !isFinite(item.Quantity) || item.Quantity <= 0 {
-			add(at("quantity"), "Miktar pozitif bir sayı olmalı.")
+			add(at("quantity"), "Quantity must be a positive number.")
 		}
 		if !isFinite(item.UnitPrice) || item.UnitPrice < 0 {
-			add(at("unitPrice"), "Birim fiyat negatif olamaz.")
+			add(at("unitPrice"), "Unit price cannot be negative.")
 		}
 		for _, spec := range producerTaxSpecs {
 			rate := producerRate(item.TaxRates, spec.code)
 			if !isFinite(rate) || rate < 0 || rate > 100 {
-				add(at("taxRates."+spec.field), "Kesinti oranı 0 ile 100 arasında bir yüzde olmalı.")
+				add(at("taxRates."+spec.field), "Deduction rate must be a percentage between 0 and 100.")
 			}
 		}
 	}
 
 	if len(issues) > 0 {
-		return newValidationError("Müstahsil makbuzu doğrulama başarısız", issues)
+		return newValidationError("Producer receipt validation failed", issues)
 	}
 	return nil
 }
 
-// ComputeTotals, makbuz kalemlerini hesaplar ve belge toplamlarını döner.
+// ComputeTotals computes the receipt line items and returns the document
+// totals.
 func (p *ProducerReceipt) ComputeTotals() ([]ComputedProducerItem, ProducerReceiptTotals, error) {
 	if p == nil {
-		return nil, ProducerReceiptTotals{}, singleIssueError("Müstahsil makbuzu doğrulama başarısız", "", "Makbuz boş olamaz.")
+		return nil, ProducerReceiptTotals{}, singleIssueError("Producer receipt validation failed", "", "Receipt cannot be nil.")
 	}
 	return ComputeProducerReceiptTotals(p.LineItems)
 }
 
-// PortalPayload, makbuzu portalın beklediği Türkçe anahtarlı yüke çevirir.
+// PortalPayload converts the receipt into the payload with Turkish keys
+// expected by the portal.
 func (p *ProducerReceipt) PortalPayload() (map[string]any, error) {
 	if err := p.Validate(); err != nil {
 		return nil, err
@@ -172,9 +175,9 @@ func (p *ProducerReceipt) PortalPayload() (map[string]any, error) {
 	}, nil
 }
 
-// ToProducerReceiptDetail, portalın ham müstahsil makbuzu detay yanıtını
-// ProducerReceiptDetail'e çevirir. Tutarlar yeniden hesaplanmaz; portalın
-// kaydı okunur.
+// ToProducerReceiptDetail converts the portal's raw producer receipt detail
+// response into ProducerReceiptDetail. Amounts are not recalculated; the
+// portal's record is read.
 func ToProducerReceiptDetail(raw map[string]any, requestedEttn string) ProducerReceiptDetail {
 	if raw == nil {
 		raw = map[string]any{}
@@ -244,7 +247,8 @@ func ToProducerReceiptDetail(raw map[string]any, requestedEttn string) ProducerR
 	}
 }
 
-// DecodeProducerReceiptDetail, ham JSON yanıtını ProducerReceiptDetail'e çözer.
+// DecodeProducerReceiptDetail decodes the raw JSON response into
+// ProducerReceiptDetail.
 func DecodeProducerReceiptDetail(data []byte, ettn string) (ProducerReceiptDetail, error) {
 	raw, err := decodeRawObject(data)
 	if err != nil {

@@ -15,23 +15,24 @@ import (
 	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
-// CreateDraft, portalda yeni bir taslak belge oluşturur ve portalın atadığı
-// ETTN'yi çözer. model şu tiplerden biri olmalıdır:
+// CreateDraft creates a new draft document in the portal and resolves the ETTN
+// assigned by the portal. model must be one of the following types:
 //
-//   - *entity.Invoice (veya entity.Invoice)
-//   - *entity.ProducerReceipt (veya entity.ProducerReceipt)
-//   - *entity.SelfEmployedReceipt (veya entity.SelfEmployedReceipt)
+//   - *entity.Invoice (or entity.Invoice)
+//   - *entity.ProducerReceipt (or entity.ProducerReceipt)
+//   - *entity.SelfEmployedReceipt (or entity.SelfEmployedReceipt)
 //
-// Girdi portala gönderilmeden önce doğrulanır ve tutarlar kuruş
-// hassasiyetinde hesaplanır. Portal ETTN'yi kendisi üretir; payload'da
-// ETTN/UUID gönderilmez. Bu yüzden oluşturma öncesi ve sonrası taslak listesi
-// alınır ve yeni kayıt anlık görüntü farkıyla bulunur. Aynı istemci üzerinden
-// gelen eşzamanlı oluşturmalar sıraya sokulur.
+// The input is validated and amounts are computed with kuruş (cent) precision
+// before being sent to the portal. The portal generates the ETTN itself; no
+// ETTN/UUID is sent in the payload. Therefore the draft list is fetched before
+// and after creation, and the new record is found by snapshot diff. Concurrent
+// creates on the same client are serialized.
 //
-// Oluşturma komutu (mutasyon) ASLA otomatik tekrar denenmez; ağ hatasında
-// taslak oluşmuş olabilir. Fark tek bir kayda inmezse belge büyük olasılıkla
-// oluşmuştur ve *AmbiguousResultError (errors.Is(err, ErrAmbiguousResult))
-// döner; tekrar denemek yerine Candidates/ListDrafts üzerinden kontrol edin.
+// The create command (a mutation) is NEVER retried automatically; on a network
+// error the draft may already have been created. If the diff does not narrow
+// down to a single record, the document was most likely created and
+// *AmbiguousResultError (errors.Is(err, ErrAmbiguousResult)) is returned; check
+// via Candidates/ListDrafts instead of retrying.
 func (c *Client) CreateDraft(ctx context.Context, model any) (*entity.CreatedDocument, error) {
 	spec, err := buildCreateSpec(model)
 	if err != nil {
@@ -40,19 +41,19 @@ func (c *Client) CreateDraft(ctx context.Context, model any) (*entity.CreatedDoc
 	return c.createAndResolve(ctx, spec)
 }
 
-// CreateInvoice, CreateDraft'ın faturalar için tip güvenli kısayoludur.
+// CreateInvoice is the type-safe shortcut to CreateDraft for invoices.
 func (c *Client) CreateInvoice(ctx context.Context, invoice *entity.Invoice) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, invoice)
 }
 
-// CreateProducerReceipt, CreateDraft'ın müstahsil makbuzları için tip
-// güvenli kısayoludur.
+// CreateProducerReceipt is the type-safe shortcut to CreateDraft for producer
+// receipts (müstahsil makbuzu).
 func (c *Client) CreateProducerReceipt(ctx context.Context, receipt *entity.ProducerReceipt) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, receipt)
 }
 
-// CreateSelfEmployedReceipt, CreateDraft'ın serbest meslek makbuzları için
-// tip güvenli kısayoludur.
+// CreateSelfEmployedReceipt is the type-safe shortcut to CreateDraft for
+// self-employed receipts (Serbest Meslek Makbuzu).
 func (c *Client) CreateSelfEmployedReceipt(ctx context.Context, receipt *entity.SelfEmployedReceipt) (*entity.CreatedDocument, error) {
 	return c.CreateDraft(ctx, receipt)
 }
@@ -134,8 +135,8 @@ func buildCreateSpec(model any) (createSpec, error) {
 			dateText: date,
 			hint: createHint{
 				BuyerTaxOrIdentityNumber: v.Payer.TaxOrIdentityNumber,
-				// Liste satırındaki ad alanı SMM'de ad + soyad birleşimidir;
-				// ünvan değildir.
+				// In a self-employed receipt (SMM) list row, the name field is
+				// the combined first and last name, not a title.
 				BuyerName: joinName(v.Payer.FirstName, v.Payer.LastName),
 				Date:      date,
 			},
@@ -182,7 +183,7 @@ func (c *Client) createAndResolve(ctx context.Context, spec createSpec) (*entity
 			Op:       "CreateDraft",
 			Command:  spec.cmd.Name,
 			PageName: spec.cmd.Page,
-			Message:  "belge tarihi çözümlenemedi: " + spec.dateText,
+			Message:  "could not parse document date: " + spec.dateText,
 			Err:      err,
 		}
 	}
@@ -204,8 +205,8 @@ func (c *Client) createAndResolve(ctx context.Context, spec createSpec) (*entity
 	if err != nil {
 		return nil, &AmbiguousResultError{
 			Command: spec.cmd.Name,
-			Message: "belge oluşturma isteği kabul edildi ancak ETTN'yi doğrulamak için liste alınamadı; " +
-				"belge portalda oluşmuş olabilir. Tekrar oluşturmadan önce ListDrafts ile kontrol edin.",
+			Message: "the document creation request was accepted, but the list could not be fetched to verify the ETTN; " +
+				"the document may have been created in the portal. Check with ListDrafts before creating it again.",
 			Cause: err,
 		}
 	}
@@ -225,9 +226,9 @@ func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after [
 	if len(created) == 0 {
 		return nil, &AmbiguousResultError{
 			Command: spec.cmd.Name,
-			Message: "Belge oluşturulmuş olabilir ancak ETTN tekil olarak belirlenemedi: " +
-				"listede yeni kayıt bulunamadı (portal listeyi gecikmeli güncelliyor olabilir). " +
-				"Yanlış ETTN dönmemek için işlem durduruldu; tekrar oluşturmayın, ListDrafts ile kontrol edin.",
+			Message: "the document may have been created, but the ETTN could not be uniquely identified: " +
+				"no new record was found in the list (the portal may be updating the list with a delay). " +
+				"The operation was stopped so as not to return a wrong ETTN; do not create it again, check with ListDrafts.",
 			Candidates: append([]entity.Document(nil), after...),
 		}
 	}
@@ -246,8 +247,8 @@ func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after [
 	return nil, &AmbiguousResultError{
 		Command: spec.cmd.Name,
 		Message: fmt.Sprintf(
-			"Belge oluşturulmuş olabilir ancak ETTN tekil olarak belirlenemedi: %d yeni kayıt bulundu. "+
-				"Yanlış ETTN dönmemek için işlem durduruldu; tekrar oluşturmayın, adayları inceleyin.",
+			"the document may have been created, but the ETTN could not be uniquely identified: %d new records were found. "+
+				"The operation was stopped so as not to return a wrong ETTN; do not create it again, inspect the candidates.",
 			len(created),
 		),
 		Candidates: created,
@@ -267,12 +268,13 @@ func createdDocumentFromRow(row entity.Document, fallbackDate string) *entity.Cr
 	}
 }
 
-// DeleteDrafts, listeden alınan taslak belgeleri portalda siler. Portal silme
-// için yalnızca ETTN değil, ListDrafts yanıtındaki tam belge nesnelerini
-// bekler; bu yüzden belgeleri listeden alıp doğrudan bu metoda verin.
+// DeleteDrafts deletes the draft documents obtained from the list in the
+// portal. For deletion the portal expects not just the ETTN but the complete
+// document objects from the ListDrafts response; therefore pass the documents
+// from the list directly to this method.
 //
-// İmzalanmış belgeler silinemez; yalnızca Onaylanmadı durumundaki taslaklar
-// silinebilir.
+// Signed documents cannot be deleted; only drafts with Onaylanmadı (not
+// approved) status can be deleted.
 func (c *Client) DeleteDrafts(ctx context.Context, docs []entity.Document, explanation string) error {
 	if len(docs) == 0 {
 		return errors.New("fatura: at least one document is required")
@@ -320,10 +322,11 @@ func (c *Client) DeleteDrafts(ctx context.Context, docs []entity.Document, expla
 
 var deleteCountPattern = regexp.MustCompile(`^\s*(\d+)\s+fatura`)
 
-// CancelDraft, belirtilen tarihteki taslak listesinden ETTN'yi bulup
-// Onaylanmadı durumundaki taslağı siler. Tarih verilmezse bugün aranır;
-// dünkü/eski bir taslak için ilgili günü geçin. Portal silme için liste
-// satırının tamamını beklediği için bu kolaylık yöntemi listeyi kendisi çeker.
+// CancelDraft finds the ETTN in the draft list for the given date and deletes
+// the draft with Onaylanmadı (not approved) status. If no date is given,
+// today is searched; for a draft from yesterday or earlier, pass the relevant
+// day. Because the portal expects the full list row for deletion, this
+// convenience method fetches the list itself.
 func (c *Client) CancelDraft(ctx context.Context, ettn, reason string, date ...time.Time) error {
 	ettn = strings.TrimSpace(ettn)
 	if ettn == "" {
@@ -347,15 +350,15 @@ func (c *Client) CancelDraft(ctx context.Context, ettn, reason string, date ...t
 		}
 	}
 	return &entity.ValidationError{
-		Message: "Silinecek taslak aranan tarihte bulunamadı: " + ettn,
+		Message: "draft to delete was not found for the given date: " + ettn,
 		Issues: []entity.ValidationIssue{{
 			Path:    "ettn",
-			Message: "Bulunamayan ETTN: " + ettn + " (tarih: " + day.Format("02/01/2006") + ")",
+			Message: "ETTN not found: " + ettn + " (date: " + day.Format("02/01/2006") + ")",
 		}},
 	}
 }
 
-// GetSMSPhone, portalda kayıtlı SMS onay telefon numarasını döner.
+// GetSMSPhone returns the SMS approval phone number registered in the portal.
 func (c *Client) GetSMSPhone(ctx context.Context) (string, error) {
 	data, err := c.runCommand(ctx, cmdSMSPhoneQuery, struct{}{})
 	if err != nil {
@@ -373,8 +376,8 @@ func (c *Client) GetSMSPhone(ctx context.Context) (string, error) {
 	}
 }
 
-// SendSMSCode, belirtilen telefon numarasına imza doğrulama SMS'i gönderir ve
-// sonraki adımda kullanılacak OID değerini döner.
+// SendSMSCode sends an SMS signature verification code to the given phone
+// number and returns the OID value to be used in the next step.
 func (c *Client) SendSMSCode(ctx context.Context, phone string) (string, error) {
 	phone = strings.TrimSpace(phone)
 	if phone == "" {
@@ -405,12 +408,12 @@ func (c *Client) SendSMSCode(ctx context.Context, phone string) (string, error) 
 	}
 }
 
-// SignDrafts, SMS ile gönderilen doğrulama kodunu kullanarak taslak
-// belgeleri imzalar. oid, SendSMSCode tarafından dönen değerdir. Portal
-// başarıyı data.sonuc == "1" ile bildirir; başka her değer hata sayılır.
+// SignDrafts signs draft documents using the verification code sent via SMS.
+// oid is the value returned by SendSMSCode. The portal reports success with
+// data.sonuc == "1"; any other value is treated as an error.
 //
-// Bu çağrı asla otomatik tekrar denenmez; imzalama belgeyi finansal kayda
-// dönüştürür ve tekrar denemek ikinci bir imzalama riski taşır.
+// This call is never retried automatically; signing turns the document into a
+// financial record, and retrying risks signing it twice.
 func (c *Client) SignDrafts(ctx context.Context, oid, code string, docs []entity.Document) error {
 	if strings.TrimSpace(oid) == "" {
 		return errors.New("fatura: oid is required")
@@ -454,7 +457,7 @@ func (c *Client) SignDrafts(ctx context.Context, oid, code string, docs []entity
 			Op:       "SignDrafts",
 			Command:  cmdSMSVerifySign.Name,
 			PageName: cmdSMSVerifySign.Page,
-			Message:  "SMS doğrulama kodu reddedildi veya faturalar imzalanamadı.",
+			Message:  "SMS verification code was rejected or the invoices could not be signed.",
 			Body:     truncateText(string(data), 2048),
 			Err:      err,
 		}
@@ -464,15 +467,16 @@ func (c *Client) SignDrafts(ctx context.Context, oid, code string, docs []entity
 			Op:       "SignDrafts",
 			Command:  cmdSMSVerifySign.Name,
 			PageName: cmdSMSVerifySign.Page,
-			Message:  "SMS doğrulama kodu reddedildi veya faturalar imzalanamadı.",
+			Message:  "SMS verification code was rejected or the invoices could not be signed.",
 			Body:     truncateText(string(data), 2048),
 		}
 	}
 	return nil
 }
 
-// SignDraftsWithHSM, taslak belgeleri portalın HSM imza komutuyla imzalar.
-// HSM cihazı bağlı olmayan hesaplarda portal hata döndürür.
+// SignDraftsWithHSM signs draft documents with the portal's HSM signing
+// command. The portal returns an error for accounts without a connected HSM
+// device.
 func (c *Client) SignDraftsWithHSM(ctx context.Context, docs []entity.Document) error {
 	if len(docs) == 0 {
 		return errors.New("fatura: at least one document is required")
@@ -555,8 +559,8 @@ func dataText(data json.RawMessage) string {
 	return string(trimmed)
 }
 
-// extractDataString, data alanı düz metin ya da nesne ise verilen anahtarların
-// ilk dolu değerini döner.
+// extractDataString returns the first non-empty value for the given keys when
+// the data field is plain text or an object.
 func extractDataString(data json.RawMessage, keys ...string) string {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {

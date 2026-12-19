@@ -95,7 +95,7 @@ func TestProducerReceiptPortalPayloadExactShapeAndMath(t *testing.T) {
 	eq("line v9040Orani", line["v9040Orani"], float64(1))
 	eq("line v9040Tutari", line["v9040Tutari"], "0.30")
 	eq("line v8001Orani", line["v8001Orani"], float64(0.5))
-	// 8001 tam kalem tutarı üzerinden hesaplanır; indirgenmiş matrah kullanılmaz.
+	// 8001 is calculated on the full line amount; the reduced tax base is not used.
 	eq("line v8001Tutari", line["v8001Tutari"], "0.15")
 	eq("line vSGK_PRIMOrani", line["vSGK_PRIMOrani"], float64(1))
 	eq("line vSGK_PRIMTutari", line["vSGK_PRIMTutari"], "0.30")

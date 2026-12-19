@@ -329,8 +329,8 @@ func TestInvoiceDetailFromFixture(t *testing.T) {
 		line.VATAmount != 360 || line.AdditionalTaxAmount != 90 {
 		t.Errorf("computed line = %#v", line)
 	}
-	// Portalın kendi (Türkçe biçimli) toplamları tercih edilir; additionalTaxes
-	// portalda ayrı alan olmadığı için her zaman hesaplanır.
+	// The portal's own (Turkish-formatted) totals are preferred; additionalTaxes
+	// is always computed because the portal has no separate field for it.
 	if detail.Totals.LineTotal != 2000 || detail.Totals.TotalDiscount != 200 ||
 		detail.Totals.TaxBase != 1800 || detail.Totals.CalculatedVAT != 360 ||
 		detail.Totals.AdditionalTaxes != 90 || detail.Totals.TotalTaxes != 450 ||
@@ -373,7 +373,7 @@ func TestInvoiceDetailFallbackAndReadClamping(t *testing.T) {
 	if second.Quantity != 1 || second.Unit != "C62" || second.GrossAmount != 100 || second.VATAmount != 20 {
 		t.Errorf("second line defaults = %#v", second)
 	}
-	// Portal toplam alanları yoksa hesaplanana düşülür.
+	// If portal total fields are missing, fall back to the computed values.
 	if detail.Totals.LineTotal != 100 || detail.Totals.TaxBase != 100 ||
 		detail.Totals.CalculatedVAT != 20 || detail.Totals.GrandTotal != 120 ||
 		detail.Totals.PayableAmount != 120 || detail.Totals.AdditionalTaxes != 0 {

@@ -5,17 +5,17 @@ import (
 	"strings"
 )
 
-// ProducerReceiptTaxRates, müstahsil makbuzundaki dört kesintinin yüzdelerini
-// taşır. Verilmeyen alanlar sıfır sayılır.
+// ProducerReceiptTaxRates holds the percentages of the four deductions on a
+// producer receipt. Missing fields are treated as zero.
 type ProducerReceiptTaxRates struct {
-	IncomeTaxWithholding      float64 // 0003 — Gelir Vergisi Stopajı
-	PastureFund               float64 // 9040 — Mera Fonu
-	StockExchangeRegistration float64 // 8001 — Borsa Tescil Ücreti
-	SocialSecurityPremium     float64 // SGK_PRIM — SGK Prim Kesintisi
+	IncomeTaxWithholding      float64 // 0003 — Income Tax Withholding
+	PastureFund               float64 // 9040 — Pasture Fund
+	StockExchangeRegistration float64 // 8001 — Stock Exchange Registration Fee
+	SocialSecurityPremium     float64 // SGK_PRIM — Social Security Premium Deduction
 }
 
-// ProducerReceiptTaxAmounts, dört kesintinin hesaplanmış lira tutarlarını
-// taşır.
+// ProducerReceiptTaxAmounts holds the calculated lira amounts of the four
+// deductions.
 type ProducerReceiptTaxAmounts struct {
 	IncomeTaxWithholding      float64
 	PastureFund               float64
@@ -92,8 +92,8 @@ func setProducerAmount(amounts *ProducerReceiptTaxAmounts, code string, value fl
 	}
 }
 
-// ProducerItem, müstahsil makbuzunun bir kalemidir. Kalem tutarı ve dört
-// kesinti tutarı miktar, birim fiyat ve oranlardan hesaplanır.
+// ProducerItem is a line item of a producer receipt. The line amount and the
+// four deduction amounts are calculated from quantity, unit price, and rates.
 type ProducerItem struct {
 	Name      string
 	Quantity  float64
@@ -102,7 +102,7 @@ type ProducerItem struct {
 	TaxRates  ProducerReceiptTaxRates
 }
 
-// ComputedProducerItem, bir müstahsil kaleminin hesaplanmış tutarlarını taşır.
+// ComputedProducerItem holds the computed amounts of a producer line item.
 type ComputedProducerItem struct {
 	ProducerItem
 	Amount     float64
@@ -113,36 +113,36 @@ type ComputedProducerItem struct {
 func computeProducerItem(item ProducerItem, index int) (ComputedProducerItem, error) {
 	at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 	fail := func(path, message string) (ComputedProducerItem, error) {
-		return ComputedProducerItem{}, singleIssueError("Müstahsil makbuzu doğrulama başarısız", path, message)
+		return ComputedProducerItem{}, singleIssueError("Producer receipt validation failed", path, message)
 	}
 
 	if strings.TrimSpace(item.Name) == "" {
-		return fail(at("name"), "Kalem adı boş olamaz.")
+		return fail(at("name"), "Item name cannot be empty.")
 	}
 	if strings.TrimSpace(item.Unit) == "" {
-		return fail(at("unit"), "Birim kodu boş olamaz.")
+		return fail(at("unit"), "Unit code cannot be empty.")
 	}
 	if !isFinite(item.Quantity) || item.Quantity <= 0 {
-		return fail(at("quantity"), "Miktar pozitif bir sayı olmalı.")
+		return fail(at("quantity"), "Quantity must be a positive number.")
 	}
 	if !isFinite(item.UnitPrice) || item.UnitPrice < 0 {
-		return fail(at("unitPrice"), "Birim fiyat negatif olamaz.")
+		return fail(at("unitPrice"), "Unit price cannot be negative.")
 	}
 
 	amountMinor, err := ToMinor(item.Quantity * item.UnitPrice)
 	if err != nil {
-		return fail(at("unitPrice"), "Birim fiyat sonlu bir sayı olmalı.")
+		return fail(at("unitPrice"), "Unit price must be a finite number.")
 	}
 	taxAmounts := ProducerReceiptTaxAmounts{}
 	taxMinors := make([]int64, 0, len(producerTaxSpecs))
 	for _, spec := range producerTaxSpecs {
 		rate := producerRate(item.TaxRates, spec.code)
 		if !isFinite(rate) || rate < 0 || rate > 100 {
-			return fail(at("taxRates."+spec.field), "Kesinti oranı 0 ile 100 arasında bir yüzde olmalı.")
+			return fail(at("taxRates."+spec.field), "Deduction rate must be a percentage between 0 and 100.")
 		}
 		taxMinor, err := ApplyPercent(amountMinor, rate)
 		if err != nil {
-			return fail(at("taxRates."+spec.field), "Kesinti oranı 0 ile 100 arasında bir yüzde olmalı.")
+			return fail(at("taxRates."+spec.field), "Deduction rate must be a percentage between 0 and 100.")
 		}
 		setProducerAmount(&taxAmounts, spec.code, FromMinor(taxMinor))
 		taxMinors = append(taxMinors, taxMinor)
@@ -156,19 +156,20 @@ func computeProducerItem(item ProducerItem, index int) (ComputedProducerItem, er
 	}, nil
 }
 
-// ComputeProducerItem, tek bir müstahsil kalemini doğrulayıp hesaplar.
+// ComputeProducerItem validates and computes a single producer line item.
 func ComputeProducerItem(item ProducerItem) (ComputedProducerItem, error) {
 	return computeProducerItem(item, 0)
 }
 
-// ComputeProducerReceiptTotals, kalemleri doğrulayıp belge düzeyi toplamları
-// hesaplar. Dört kesinti de tam kalem tutarı üzerinden ayrı ayrı yuvarlanır.
+// ComputeProducerReceiptTotals validates the line items and computes the
+// document-level totals. All four deductions are rounded separately over the
+// full line amount.
 func ComputeProducerReceiptTotals(items []ProducerItem) ([]ComputedProducerItem, ProducerReceiptTotals, error) {
 	if len(items) == 0 {
 		return nil, ProducerReceiptTotals{}, singleIssueError(
-			"Müstahsil makbuzu doğrulama başarısız",
+			"Producer receipt validation failed",
 			"lineItems",
-			"Makbuz en az bir kalem içermeli.",
+			"Receipt must contain at least one line item.",
 		)
 	}
 	lines := make([]ComputedProducerItem, 0, len(items))

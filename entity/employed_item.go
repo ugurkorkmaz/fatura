@@ -5,8 +5,8 @@ import (
 	"strings"
 )
 
-// SelfEmployedItem, serbest meslek makbuzunun bir kalemidir. Türetilmiş
-// tutarlar oranlardan hesaplanır; KDV matrahı brüt ücrettir, net ücret değil.
+// SelfEmployedItem is a line item of a self-employed receipt. Derived amounts
+// are calculated from rates; the VAT base is the gross fee, not the net fee.
 type SelfEmployedItem struct {
 	Description        string
 	GrossFee           float64
@@ -15,7 +15,8 @@ type SelfEmployedItem struct {
 	VATWithholdingRate float64
 }
 
-// ComputedSelfEmployedItem, bir SMM kaleminin hesaplanmış tutarlarını taşır.
+// ComputedSelfEmployedItem holds the computed amounts of a self-employed
+// receipt line item.
 type ComputedSelfEmployedItem struct {
 	SelfEmployedItem
 	WithholdingAmount    float64
@@ -26,7 +27,8 @@ type ComputedSelfEmployedItem struct {
 	NetReceived          float64
 }
 
-// SelfEmployedReceiptTotals, SMM belge düzeyindeki yedi toplamı taşır.
+// SelfEmployedReceiptTotals holds the seven document-level totals of a
+// self-employed receipt.
 type SelfEmployedReceiptTotals struct {
 	GrossFee       float64
 	Withholding    float64
@@ -40,14 +42,14 @@ type SelfEmployedReceiptTotals struct {
 func computeSelfEmployedItem(item SelfEmployedItem, index int) (ComputedSelfEmployedItem, error) {
 	at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 	fail := func(path, message string) (ComputedSelfEmployedItem, error) {
-		return ComputedSelfEmployedItem{}, singleIssueError("Serbest meslek makbuzu doğrulama başarısız", path, message)
+		return ComputedSelfEmployedItem{}, singleIssueError("Self-employed receipt validation failed", path, message)
 	}
 
 	if strings.TrimSpace(item.Description) == "" {
-		return fail(at("description"), "Ücretin ne için alındığı boş olamaz.")
+		return fail(at("description"), "The description of what the fee is for cannot be empty.")
 	}
 	if !isFinite(item.GrossFee) || item.GrossFee < 0 {
-		return fail(at("grossFee"), "Brüt ücret negatif olmayan bir sayı olmalı.")
+		return fail(at("grossFee"), "Gross fee must be a non-negative number.")
 	}
 	rates := []struct {
 		field string
@@ -59,26 +61,26 @@ func computeSelfEmployedItem(item SelfEmployedItem, index int) (ComputedSelfEmpl
 	}
 	for _, rate := range rates {
 		if !isFinite(rate.value) || rate.value < 0 || rate.value > 100 {
-			return fail(at(rate.field), "Oran 0 ile 100 arasında bir yüzde olmalı.")
+			return fail(at(rate.field), "Rate must be a percentage between 0 and 100.")
 		}
 	}
 
 	grossMinor, err := ToMinor(item.GrossFee)
 	if err != nil {
-		return fail(at("grossFee"), "Brüt ücret negatif olmayan bir sayı olmalı.")
+		return fail(at("grossFee"), "Gross fee must be a non-negative number.")
 	}
 	withholdingMinor, err := ApplyPercent(grossMinor, item.WithholdingRate)
 	if err != nil {
-		return fail(at("withholdingRate"), "Oran 0 ile 100 arasında bir yüzde olmalı.")
+		return fail(at("withholdingRate"), "Rate must be a percentage between 0 and 100.")
 	}
 	netFeeMinor := grossMinor - withholdingMinor
 	vatMinor, err := ApplyPercent(grossMinor, item.VATRate)
 	if err != nil {
-		return fail(at("vatRate"), "Oran 0 ile 100 arasında bir yüzde olmalı.")
+		return fail(at("vatRate"), "Rate must be a percentage between 0 and 100.")
 	}
 	vatWithholdingMinor, err := ApplyPercent(vatMinor, item.VATWithholdingRate)
 	if err != nil {
-		return fail(at("vatWithholdingRate"), "Oran 0 ile 100 arasında bir yüzde olmalı.")
+		return fail(at("vatWithholdingRate"), "Rate must be a percentage between 0 and 100.")
 	}
 	collectedVatMinor := vatMinor - vatWithholdingMinor
 
@@ -93,7 +95,8 @@ func computeSelfEmployedItem(item SelfEmployedItem, index int) (ComputedSelfEmpl
 	}, nil
 }
 
-// ComputeSelfEmployedItem, tek bir SMM kalemini doğrulayıp hesaplar.
+// ComputeSelfEmployedItem validates and computes a single self-employed
+// receipt line item.
 func ComputeSelfEmployedItem(item SelfEmployedItem) (ComputedSelfEmployedItem, error) {
 	return computeSelfEmployedItem(item, 0)
 }
@@ -125,14 +128,14 @@ func computeSelfEmployedItemForRead(item SelfEmployedItem) ComputedSelfEmployedI
 	}
 }
 
-// ComputeSelfEmployedReceiptTotals, kalemleri doğrulayıp yedi belge
-// toplamını kuruş üzerinden hesaplar.
+// ComputeSelfEmployedReceiptTotals validates the line items and computes the
+// seven document totals in kuruş.
 func ComputeSelfEmployedReceiptTotals(items []SelfEmployedItem) ([]ComputedSelfEmployedItem, SelfEmployedReceiptTotals, error) {
 	if len(items) == 0 {
 		return nil, SelfEmployedReceiptTotals{}, singleIssueError(
-			"Serbest meslek makbuzu doğrulama başarısız",
+			"Self-employed receipt validation failed",
 			"lineItems",
-			"Makbuz en az bir kalem içermeli.",
+			"Receipt must contain at least one line item.",
 		)
 	}
 	lines := make([]ComputedSelfEmployedItem, 0, len(items))

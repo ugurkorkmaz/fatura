@@ -12,14 +12,15 @@ import (
 	"unicode/utf8"
 )
 
-// jpRaw, dispatch'e jp alanı olarak olduğu gibi gönderilecek JSON metnidir.
+// jpRaw is JSON text to be sent verbatim as the jp field to dispatch.
 type jpRaw string
 
-// Dispatch, herhangi bir portal komutunu doğrudan çalıştırır. Kütüphanenin
-// hazır metodunun bulunmadığı komutlar için kaçış kapısıdır.
+// Dispatch runs any portal command directly. It is an escape hatch for
+// commands that do not have a dedicated library method.
 //
-// payload; nil ise "{}", json.RawMessage/geçerli JSON metni ise olduğu gibi,
-// diğer tüm Go değerleri için json.Marshal sonucu jp alanına yazılır.
+// If payload is nil, "{}" is used; if it is json.RawMessage or valid JSON
+// text, it is sent as-is; for all other Go values, the result of json.Marshal
+// is written to the jp field.
 func (c *Client) Dispatch(ctx context.Context, cmd, pageName string, payload any) (json.RawMessage, error) {
 	if strings.TrimSpace(cmd) == "" {
 		return nil, errors.New("fatura: command name is required")
@@ -92,8 +93,8 @@ func rawJSONString(data json.RawMessage) (string, bool) {
 	return text, true
 }
 
-// validateStringResponse, düz string data döndüren komutlarda başarı/başarısızlık
-// kararını komuta özel kurallarla verir.
+// validateStringResponse decides success or failure with command-specific
+// rules for commands that return a plain string data field.
 func validateStringResponse(cmd gibCommand, data json.RawMessage, text string) error {
 	if documentCommands[cmd.Name] {
 		return nil

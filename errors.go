@@ -13,31 +13,33 @@ import (
 )
 
 var (
-	// ErrNotLoggedIn, istemcinin geçerli bir oturum token'ı olmadığında döner.
+	// ErrNotLoggedIn is returned when the client does not have a valid session token.
 	ErrNotLoggedIn = errors.New("fatura: not logged in")
 
-	// ErrSessionExpired, portal oturumun sona erdiğini bildirdiğinde döner.
-	// errors.Is(err, ErrSessionExpired) ile kontrol edilebilir.
+	// ErrSessionExpired is returned when the portal reports that the session has ended.
+	// It can be checked with errors.Is(err, ErrSessionExpired).
 	ErrSessionExpired = errors.New("fatura: session expired")
 
-	// ErrUnsupportedModel, CreateDraft'a portalın desteklemediği bir belge
-	// modeli verildiğinde döner.
+	// ErrUnsupportedModel is returned when CreateDraft is given a document
+	// model that the portal does not support.
 	ErrUnsupportedModel = errors.New("fatura: unsupported draft model")
 
-	// ErrPortalDefect, portalın kendi iç hatasını (ör. HTML gösterimindeki
-	// Java istisnası) bildirdiğinde APIError ile birlikte döner.
+	// ErrPortalDefect is returned together with an APIError when the portal
+	// reports its own internal error (e.g. a Java exception in the HTML view).
 	ErrPortalDefect = errors.New("fatura: portal defect")
 
-	// ErrAmbiguousResult, oluşturma isteği başarılı görünmesine rağmen yeni
-	// belgenin ETTN'si liste farkından tekil olarak belirlenemediğinde döner.
-	// Belge portalda büyük olasılıkla oluşmuştur; isteği tekrar göndermeyin.
+	// ErrAmbiguousResult is returned when the create request appears to have
+	// succeeded, but the new document's ETTN could not be uniquely identified
+	// from the list diff. The document was most likely created in the portal;
+	// do not send the request again.
 	ErrAmbiguousResult = errors.New("fatura: ambiguous result")
 )
 
-// AmbiguousResultError, belge oluşturulduktan sonra ETTN'nin anlık görüntü
-// farkından tekil olarak çözülemediği durumu taşır. Belge portalda büyük
-// olasılıkla oluşmuştur; tekrar Create çağırmak mükerrer belge üretebilir.
-// Candidates, portal listesinden gelen aday satırlardır.
+// AmbiguousResultError carries the situation where the ETTN could not be
+// uniquely resolved from the snapshot diff after the document was created. The
+// document was most likely created in the portal; calling Create again may
+// produce a duplicate document. Candidates are the candidate rows from the
+// portal list.
 type AmbiguousResultError struct {
 	Command    string
 	Message    string
@@ -52,7 +54,7 @@ func (e *AmbiguousResultError) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
-	return "fatura: belge oluşturuldu ancak ETTN tekil olarak belirlenemedi"
+	return "fatura: document was created but the ETTN could not be uniquely determined"
 }
 
 func (e *AmbiguousResultError) Unwrap() error {
@@ -65,14 +67,14 @@ func (e *AmbiguousResultError) Unwrap() error {
 	return ErrAmbiguousResult
 }
 
-// Message, portalın hata yanıtındaki mesaj satırıdır.
+// Message is a message line from the portal's error response.
 type Message struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
 }
 
-// APIError, portalın veya HTTP katmanının döndürdüğü hataları taşır.
-// Ağ hataları ve yanıt çözümleme hataları da bu tipte sarmalanır.
+// APIError carries errors returned by the portal or the HTTP layer.
+// Network errors and response decoding errors are also wrapped in this type.
 type APIError struct {
 	Op            string
 	Command       string
@@ -136,8 +138,8 @@ func (e *APIError) Unwrap() error {
 	return e.Err
 }
 
-// apiMessage, portalın messages dizisindeki öğeleri hem düz metin hem de
-// {"type":"...","text":"..."} nesnesi olarak okuyabilir.
+// apiMessage can read items in the portal's messages array both as plain text
+// and as {"type":"...","text":"..."} objects.
 type apiMessage struct {
 	Type string
 	Text string
@@ -224,8 +226,8 @@ func (e *apiEnvelope) messages() []Message {
 	return out
 }
 
-// errorCode, portal yanıtındaki error alanı gerçek bir hata belirtiyorsa
-// kodunu döndürür; başarılı yanıtlarda boş döner.
+// errorCode returns the code if the error field in the portal response indicates
+// a real error; it returns an empty string for successful responses.
 func (e *apiEnvelope) errorCode() string {
 	raw := strings.TrimSpace(string(e.Error))
 	if raw == "" || raw == "null" || raw == "false" || raw == "0" {
@@ -290,8 +292,8 @@ func isSessionErrorText(text string) bool {
 		strings.Contains(lower, "zaman aşımına uğradı")
 }
 
-// rawMessageText, bir JSON alanının anlamlı metin değerini döner. null,
-// boş metin, false, 0 ve boş nesne/dizi "hata yok" sayılır.
+// rawMessageText returns the meaningful text value of a JSON field. null, an
+// empty string, false, 0, and an empty object/array are considered "no error".
 func rawMessageText(raw json.RawMessage) string {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
@@ -309,9 +311,9 @@ func rawMessageText(raw json.RawMessage) string {
 	return text
 }
 
-// dataErrorText, başarılı görünen bir dispatch zarfının data alanında
-// taşınan iş kuralı hatasını ({"hata":"..."}) bulur. Portal bazı iş
-// hatalarını HTTP 200 ve error alanı olmadan bu biçimde döndürür.
+// dataErrorText finds a business-rule error ({"hata":"..."}) carried in the
+// data field of an otherwise successful-looking dispatch envelope. The portal
+// returns some business errors this way with HTTP 200 and no error field.
 func dataErrorText(data json.RawMessage) string {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
@@ -332,9 +334,9 @@ func dataErrorText(data json.RawMessage) string {
 	return strings.TrimSpace(text)
 }
 
-// rowErrorText, liste yanıtındaki tek bir satırın hata nesnesi olup
-// olmadığını kontrol eder. Bazı komutlar hata satırını doğrudan dizi
-// içinde {"error":"..."} veya {"hata":"..."} olarak döndürür.
+// rowErrorText checks whether a single row in a list response is an error
+// object. Some commands return the error row directly inside the array as
+// {"error":"..."} or {"hata":"..."}.
 func rowErrorText(data []byte) string {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '{' {

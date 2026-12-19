@@ -55,7 +55,7 @@ func TestCreateCancellationRequestPayloadDefaultsAndValidation(t *testing.T) {
 		t.Error("validation failure hit network")
 	}
 
-	// Portal iş kuralı hatası (HTTP 200 düz string) APIError'a dönmeli.
+	// A portal business-rule error (HTTP 200 plain string) should become an APIError.
 	_, failPortal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		return dispatchOK("Bu belge için zaten iptal talebi oluşturulmuştur. Hata kodu: 2-200")
 	})
@@ -178,7 +178,7 @@ func TestCreateIncomingObjectionRequestPayloadAndValidation(t *testing.T) {
 	}
 	foundNegative := false
 	for _, issue := range verr.Issues {
-		if issue.Path == "totalAmount" && strings.Contains(issue.Message, "negatif") {
+		if issue.Path == "totalAmount" && strings.Contains(issue.Message, "negative") {
 			foundNegative = true
 		}
 	}

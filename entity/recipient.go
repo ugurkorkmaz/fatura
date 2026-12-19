@@ -2,9 +2,10 @@ package entity
 
 import "encoding/json"
 
-// RecipientInfo, SICIL_VEYA_MERNISTEN_BILGILERI_GETIR yanıtındaki alıcı
-// bilgilerini temsil eder. Portal kişi kayıtlarında ad/soyad alanlarını
-// bazı sürümlerde adi/soyadi olarak döndürdüğü için iki biçim de okunur.
+// RecipientInfo represents the recipient information in the
+// SICIL_VEYA_MERNISTEN_BILGILERI_GETIR response. Because the portal returns
+// the first/last name fields as adi/soyadi in some versions of person records,
+// both forms are read.
 type RecipientInfo struct {
 	Unvan        string `json:"unvan"`
 	Adi          string `json:"adi"`
@@ -13,8 +14,8 @@ type RecipientInfo struct {
 	ClosureDate  string `json:"closureDate"`
 }
 
-// UnmarshalJSON, adi/soyadi alanlarının yanı sıra ad/soyad takma adlarını
-// da kabul eder.
+// UnmarshalJSON accepts the ad/soyad aliases in addition to the adi/soyadi
+// fields.
 func (r *RecipientInfo) UnmarshalJSON(data []byte) error {
 	type recipientAlias RecipientInfo
 	var parsed recipientAlias

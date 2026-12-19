@@ -7,7 +7,8 @@ import (
 	"time"
 )
 
-// ReceiptInfo, ödeme kaydedici cihaz (yazar kasa) fişi bilgilerini taşır.
+// ReceiptInfo holds payment recording device (cash register) receipt
+// information.
 type ReceiptInfo struct {
 	Number                   string
 	Date                     string
@@ -17,8 +18,8 @@ type ReceiptInfo struct {
 	CashRegisterSerialNumber string
 }
 
-// SpecialBase, özel matrah faturalarına ait alanları taşır. Toplam hesabına
-// girmez; olduğu gibi portala iletilir.
+// SpecialBase holds the fields for special tax base invoices. It does not
+// participate in the total calculation; it is forwarded to the portal as-is.
 type SpecialBase struct {
 	Amount    float64
 	Rate      float64
@@ -26,8 +27,7 @@ type SpecialBase struct {
 	TaxType   string
 }
 
-// InvoiceTotals, fatura düzeyindeki parasal toplamları taşır. Tutarlar lira
-// cinsindendir.
+// InvoiceTotals holds the invoice-level monetary totals. Amounts are in lira.
 type InvoiceTotals struct {
 	LineTotal       float64
 	TotalDiscount   float64
@@ -39,9 +39,9 @@ type InvoiceTotals struct {
 	PayableAmount   float64
 }
 
-// InvoiceTotalsOverride, çağıranın hesaplanan toplamların üzerine yazmak
-// istediği alanların kısmî kümesidir. Yalnızca işaret edilen alanlar
-// uygulanır; sonuç tutarlılık eşitliklerine karşı doğrulanır.
+// InvoiceTotalsOverride is a partial set of fields that the caller wants to
+// override on the computed totals. Only the indicated fields are applied; the
+// result is validated against consistency equations.
 type InvoiceTotalsOverride struct {
 	LineTotal       *float64
 	TotalDiscount   *float64
@@ -53,15 +53,15 @@ type InvoiceTotalsOverride struct {
 	PayableAmount   *float64
 }
 
-// Invoice, EARSIV_PORTAL_FATURA_OLUSTUR komutuna gönderilecek e-Arşiv
-// fatura girdisidir. Tutarlar lira cinsindendir ve kuruş hassasiyetinde
-// hesaplanır. ETTN/UUID alanı bilinçli olarak yoktur; portal bu alanları
-// kendisi üretir.
+// Invoice is the e-Arşiv invoice input to be sent to the
+// EARSIV_PORTAL_FATURA_OLUSTUR command. Amounts are in lira and are calculated
+// with kuruş precision. The ETTN/UUID field is intentionally absent; the
+// portal generates those fields itself.
 type Invoice struct {
 	DocumentNumber string
-	// Date dd/MM/yyyy, dd-MM-yyyy veya yyyy-MM-dd; boşsa bugün.
+	// Date is dd/MM/yyyy, dd-MM-yyyy, or yyyy-MM-dd; today if empty.
 	Date string
-	// Time HH:mm:ss; boşsa şimdiki saat.
+	// Time is HH:mm:ss; current time if empty.
 	Time          string
 	Currency      string
 	CurrencyRate  *float64
@@ -78,9 +78,10 @@ type Invoice struct {
 	SpecialBase   *SpecialBase
 }
 
-// InvoiceDetail, EARSIV_PORTAL_FATURA_GETIR yanıtından okunan fatura
-// detayıdır. Kalem tutarları oranlardan yeniden hesaplanır; belge toplamları
-// öncelikle portalın kendi yanıtından okunur.
+// InvoiceDetail is the invoice detail read from the
+// EARSIV_PORTAL_FATURA_GETIR response. Line item amounts are recalculated
+// from rates; document totals are primarily read from the portal's own
+// response.
 type InvoiceDetail struct {
 	Ettn           string
 	DocumentNumber string
@@ -96,11 +97,11 @@ type InvoiceDetail struct {
 	Raw            map[string]any
 }
 
-// Validate, faturayı portala göndermeden önce doğrular ve tüm sorunları tek
-// hatada toplar.
+// Validate validates the invoice before sending it to the portal and collects
+// all issues in a single error.
 func (i *Invoice) Validate() error {
 	if i == nil {
-		return singleIssueError("Fatura doğrulama başarısız", "", "Fatura boş olamaz.")
+		return singleIssueError("Invoice validation failed", "", "Invoice cannot be nil.")
 	}
 	issues := make([]ValidationIssue, 0)
 	add := func(path, message string) {
@@ -108,52 +109,52 @@ func (i *Invoice) Validate() error {
 	}
 
 	if !IsValidTaxOrIdentityNumber(i.Buyer.TaxOrIdentityNumber) {
-		add("buyer.taxOrIdentityNumber", "VKN 10 haneli, TCKN 11 haneli ve yalnızca rakamlardan oluşmalı.")
+		add("buyer.taxOrIdentityNumber", "VKN must be 10 digits and TCKN 11 digits, containing only digits.")
 	}
 	hasTitle := strings.TrimSpace(i.Buyer.Title) != ""
 	hasName := strings.TrimSpace(i.Buyer.FirstName) != "" || strings.TrimSpace(i.Buyer.LastName) != ""
 	if !hasTitle && !hasName {
-		add("buyer", "Alıcı için ya ünvan ya da ad/soyad verilmeli.")
+		add("buyer", "Either a title or a first/last name must be provided for the buyer.")
 	}
 
 	if len(i.LineItems) == 0 {
-		add("lineItems", "Fatura en az bir kalem içermeli.")
+		add("lineItems", "Invoice must contain at least one line item.")
 	}
 	for index, item := range i.LineItems {
 		at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 		if strings.TrimSpace(item.Name) == "" {
-			add(at("name"), "Kalem adı boş olamaz.")
+			add(at("name"), "Item name cannot be empty.")
 		}
 		if strings.TrimSpace(item.Unit) == "" {
-			add(at("unit"), "Birim kodu boş olamaz.")
+			add(at("unit"), "Unit code cannot be empty.")
 		}
 		if !isFinite(item.Quantity) || item.Quantity <= 0 {
-			add(at("quantity"), "Miktar pozitif bir sayı olmalı.")
+			add(at("quantity"), "Quantity must be a positive number.")
 		}
 		if !isFinite(item.UnitPrice) || item.UnitPrice < 0 {
-			add(at("unitPrice"), "Birim fiyat negatif olamaz.")
+			add(at("unitPrice"), "Unit price cannot be negative.")
 		}
 		if !isFinite(item.VATRate) || item.VATRate < 0 || item.VATRate > 100 {
-			add(at("vatRate"), "KDV oranı 0 ile 100 arasında bir yüzde olmalı.")
+			add(at("vatRate"), "VAT rate must be a percentage between 0 and 100.")
 		}
 		if !isFinite(item.DiscountRate) || item.DiscountRate < 0 || item.DiscountRate > 100 {
-			add(at("discountRate"), "İskonto oranı 0 ile 100 arasında bir yüzde olmalı.")
+			add(at("discountRate"), "Discount rate must be a percentage between 0 and 100.")
 		}
 		if !isFinite(item.AdditionalTaxRate) || item.AdditionalTaxRate < 0 || item.AdditionalTaxRate > 100 {
-			add(at("additionalTaxRate"), "Ek vergi oranı 0 ile 100 arasında bir yüzde olmalı.")
+			add(at("additionalTaxRate"), "Additional tax rate must be a percentage between 0 and 100.")
 		}
 	}
 
 	if i.SpecialBase != nil {
 		special := i.SpecialBase
 		if !isFinite(special.Rate) || special.Rate < 0 || special.Rate > 100 {
-			add("specialBase.rate", "Özel matrah oranı 0 ile 100 arasında bir yüzde olmalı.")
+			add("specialBase.rate", "Special tax base rate must be a percentage between 0 and 100.")
 		}
 		if !isFinite(special.Amount) || special.Amount < 0 {
-			add("specialBase.amount", "Özel matrah tutarı negatif olmayan bir sayı olmalı.")
+			add("specialBase.amount", "Special tax base amount must be a non-negative number.")
 		}
 		if !isFinite(special.TaxAmount) || special.TaxAmount < 0 {
-			add("specialBase.taxAmount", "Özel matrah tutarı negatif olmayan bir sayı olmalı.")
+			add("specialBase.taxAmount", "Special tax base amount must be a non-negative number.")
 		}
 	}
 
@@ -164,26 +165,27 @@ func (i *Invoice) Validate() error {
 	if currency != "TRY" {
 		rate := i.CurrencyRate
 		if rate == nil || !isFinite(*rate) || *rate <= 0 {
-			add("currencyRate", fmt.Sprintf("%s para biriminde döviz kuru zorunlu ve pozitif olmalı.", currency))
+			add("currencyRate", fmt.Sprintf("Exchange rate is required and must be positive for currency %s.", currency))
 		}
 	}
 
 	if len(issues) > 0 {
-		return newValidationError("Fatura doğrulama başarısız", issues)
+		return newValidationError("Invoice validation failed", issues)
 	}
 	return nil
 }
 
-// ComputeTotals, fatura kalemlerini hesaplar ve belge toplamlarını döner.
+// ComputeTotals computes the invoice line items and returns the document
+// totals.
 func (i *Invoice) ComputeTotals() ([]ComputedInvoiceItem, InvoiceTotals, error) {
 	if i == nil {
-		return nil, InvoiceTotals{}, singleIssueError("Fatura doğrulama başarısız", "", "Fatura boş olamaz.")
+		return nil, InvoiceTotals{}, singleIssueError("Invoice validation failed", "", "Invoice cannot be nil.")
 	}
 	return computeInvoiceTotals(i.LineItems)
 }
 
-// MergeAndVerifyTotals, kısmî toplam override'ını hesaplanan toplamların
-// üzerine uygular ve tutarlılık eşitliklerini doğrular.
+// MergeAndVerifyTotals applies the partial totals override onto the computed
+// totals and validates the consistency equations.
 func MergeAndVerifyTotals(computed InvoiceTotals, override *InvoiceTotalsOverride) (InvoiceTotals, error) {
 	if override == nil {
 		return computed, nil
@@ -219,7 +221,7 @@ func MergeAndVerifyTotals(computed InvoiceTotals, override *InvoiceTotalsOverrid
 		if !isFinite(actual) || !isFinite(expected) || math.Abs(actual-expected) > 1e-6 {
 			issues = append(issues, ValidationIssue{
 				Path:    "totals." + field,
-				Message: fmt.Sprintf("%s tutarsız: verilen %s, hesaplanan %s.", field, formatJSFloat(actual), formatJSFloat(expected)),
+				Message: fmt.Sprintf("%s is inconsistent: given %s, calculated %s.", field, formatJSFloat(actual), formatJSFloat(expected)),
 			})
 		}
 	}
@@ -230,15 +232,16 @@ func MergeAndVerifyTotals(computed InvoiceTotals, override *InvoiceTotalsOverrid
 
 	if len(issues) > 0 {
 		return InvoiceTotals{}, newValidationError(
-			"Verilen toplamlar kendi içinde tutarsız. Alanları düzeltin veya totals alanını hiç vermeyin.",
+			"The provided totals are internally inconsistent. Fix the fields or omit the totals field entirely.",
 			issues,
 		)
 	}
 	return merged, nil
 }
 
-// PortalPayload, faturayı portalın beklediği Türkçe anahtarlı yüke çevirir.
-// Doğrulama başarısızsa ağa çıkılmadan ValidationError döner.
+// PortalPayload converts the invoice into the payload with Turkish keys
+// expected by the portal. If validation fails, it returns a ValidationError
+// without making a network call.
 func (i *Invoice) PortalPayload() (map[string]any, error) {
 	if err := i.Validate(); err != nil {
 		return nil, err
@@ -412,9 +415,9 @@ func mustFormatAmount(value float64) string {
 	return FormatMinor(minor)
 }
 
-// ToInvoiceDetail, portalın ham fatura detay yanıtını InvoiceDetail'e çevirir.
-// Okuma yolu doğrulama yapmaz ve hata üretmez; bozuk alanlar güvenli
-// varsayılanlara düşer.
+// ToInvoiceDetail converts the portal's raw invoice detail response into
+// InvoiceDetail. The read path performs no validation and produces no errors;
+// malformed fields fall back to safe defaults.
 func ToInvoiceDetail(raw map[string]any, ettn string) InvoiceDetail {
 	if raw == nil {
 		raw = map[string]any{}
@@ -500,7 +503,7 @@ func portalInvoiceTotals(raw map[string]any, computed InvoiceTotals) InvoiceTota
 	}
 }
 
-// DecodeInvoiceDetail, ham JSON yanıtını InvoiceDetail'e çözer.
+// DecodeInvoiceDetail decodes the raw JSON response into InvoiceDetail.
 func DecodeInvoiceDetail(data []byte, ettn string) (InvoiceDetail, error) {
 	raw, err := decodeRawObject(data)
 	if err != nil {

@@ -1,7 +1,8 @@
 package entity
 
-// User, EARSIV_PORTAL_KULLANICI_BILGILERI_GETIR yanıtındaki kullanıcı
-// bilgilerini ve KULLANICI_BILGILERI_KAYDET isteğinin gövdesini temsil eder.
+// User represents the user information in the
+// EARSIV_PORTAL_KULLANICI_BILGILERI_GETIR response and the body of the
+// KULLANICI_BILGILERI_KAYDET request.
 type User struct {
 	VknTckn         string `json:"vknTckn"`
 	Unvan           string `json:"unvan"`

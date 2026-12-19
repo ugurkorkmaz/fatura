@@ -1,7 +1,7 @@
 package fatura
 
-// Portalın belge onay durumu değerleri. GİB bu alanları Türkçe metin olarak
-// döndürür ve isteklerde aynı metinleri bekler.
+// Portal document approval status values. GİB returns these fields as Turkish
+// text and expects the same text in requests.
 const (
 	ApprovalApproved    = "Onaylandı"
 	ApprovalNotApproved = "Onaylanmadı"
