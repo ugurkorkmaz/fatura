@@ -1,7 +1,7 @@
 **🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#testing-and-development)
+[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#testing-and-contributing)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go.mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -9,59 +9,81 @@
 [![License](https://img.shields.io/github/license/ugurkorkmaz/fatura)](LICENSE)
 [![Go Report Card](https://goreportcard.com/badge/github.com/ugurkorkmaz/fatura)](https://goreportcard.com/report/github.com/ugurkorkmaz/fatura)
 
-# fatura — Turkish GİB e-Arşiv Portal client for Go
+# fatura — a friendly Go client for the Turkish GİB e-Arşiv Portal
 
-`fatura` is a dependency-free Go client (Go 1.24+) for the Turkish GİB
-e-Arşiv Portal. It hides the portal's form/HTTP quirks, Turkish field names,
-date and money formats, command/page mappings, and known portal defects behind
-typed Go APIs.
+Hello! 👋
 
-What the library does:
+If you have ever had to deal with the Turkish GİB e-Arşiv Portal from code,
+you already know the feeling: lots of Turkish form fields, very specific date
+and money formats, HTML responses, mysterious error messages, and rules that
+are rarely written down in one place.
 
-- Logs in to the test or production portal and keeps the session token in memory.
-- Creates invoice, producer receipt (müstahsil), and self-employed receipt
-  (serbest meslek) drafts, resolves the portal-assigned ETTN, and returns a
-  `*entity.CreatedDocument`.
-- Computes all amounts in integer kuruş (minor units), producing the exact
-  formatted strings, rates, and totals expected by the portal.
-- Validates input before any network call and reports every issue at once.
-- Lists documents, incoming portal documents, and external integrator
-  documents with typed rows.
-- Fetches portal-rendered HTML and downloads official document packages/PDFs.
-- Creates, lists, and responds to cancellation/objection requests.
-- Runs SMS and HSM signing flows.
-- Converts portal failures (even HTTP 200 business errors) into typed
-  `*fatura.APIError`, detects session expiry, and redacts session tokens from
-  network errors.
-- Does not invent unverified commands; `Dispatch` is available as an escape
-  hatch for known portal commands.
+`fatura` is here to make that job much easier.
 
-Out of scope: protobuf APIs, client-side HTML-to-PDF conversion, and
-unverified portal commands.
+Think of the portal as a very meticulous government clerk. It wants every form
+filled in exactly the right way, in exactly the right order, and it has a few
+quirks. `fatura` is the friendly assistant standing next to you: it fills in
+the forms, checks the arithmetic twice, speaks the portal's language, and tells
+you clearly what happened when something goes wrong.
 
-## Contents
+You write normal Go code. `fatura` handles the rest.
 
-1. [Installation](#installation)
-2. [Quick start](#quick-start)
-3. [Client, environment, and session](#client-environment-and-session)
-4. [Invoices](#invoices)
-5. [Producer receipts](#producer-receipts)
-6. [Self-employed receipts](#self-employed-receipts)
-7. [User and recipient lookup](#user-and-recipient-lookup)
-8. [Cancellation and objection requests](#cancellation-and-objection-requests)
-9. [SMS and HSM signing](#sms-and-hsm-signing)
-10. [Generic command dispatch](#generic-command-dispatch)
-11. [Observability and logging](#observability-and-logging)
-12. [Error handling](#error-handling)
-13. [Date, time, and money rules](#date-time-and-money-rules)
-14. [Portal behavior and limitations](#portal-behavior-and-limitations)
-15. [Verification status](#verification-status)
-16. [Testing and development](#testing-and-development)
-17. [Examples](#examples)
+It has **no external dependencies**, targets **Go 1.24+**, and is designed to be
+easy to read, easy to test, and honest about what the portal can and cannot do.
 
-## Installation
+## What can I do with it?
 
-Go 1.24 or newer is required. The library has no external dependencies.
+| I want to... | What you can use |
+| --- | --- |
+| Log in to the test or production portal | `Login`, `LoginWithTestUser`, `Logout` |
+| Create invoice, producer receipt, or self-employed receipt drafts | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
+| Get the ETTN assigned by the portal | Creation methods return `*entity.CreatedDocument` after resolving the ETTN automatically |
+| Calculate and validate documents without touching the network | `Validate`, `ComputeTotals`, `PortalPayload` |
+| List drafts and generated documents | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
+| List documents issued to me | `ListIncomingDocuments`, `ListIncomingExternal` |
+| Read a document in detail | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
+| View the portal-rendered HTML | `GetDocumentHTML` |
+| Download the official ZIP package or PDF | `DownloadDocument`, `GetDownloadURL` |
+| Delete a draft | `DeleteDrafts`, `CancelDraft` |
+| Read/update user info and look up a recipient | `GetUser`, `UpdateUser`, `SaveUser`, `LookupRecipient` |
+| Create, list, and answer cancellation/objection requests | `CreateCancellation`, `CreateObjectionRequest`, `CreateIncomingObjectionRequest`, `RespondToDisputeRequest`, `ListDisputeRequests` |
+| Sign documents with SMS or HSM | `GetSMSPhone`, `SendSMSCode`, `SignDrafts`, `SignDraftsWithHSM` |
+| Send a known portal command that has no helper yet | `Dispatch` |
+| Observe requests and retries | `WithLogger`, `APIError.CallID`, `APIError.Attempts` |
+
+## What it deliberately does not do
+
+Honesty is important, so here is the other side of the table:
+
+- It does **not** generate PDFs from HTML. The portal gives us HTML, ZIP, and
+  PDF; we return those to you as-is.
+- It does **not** implement protobuf APIs.
+- It does **not** guess portal commands or page names. Everything built in is
+  based on verified portal behavior; for anything else, use `Dispatch` with a
+  command and page name you know exist.
+- It does **not** hide portal business rules. When the portal says "no", you
+  receive a typed error that tells you what happened.
+
+## Three small words before we start
+
+You do not need to be an e-invoice expert to use this library. Here are the few
+terms that show up everywhere:
+
+| Term | What it means in plain language |
+| --- | --- |
+| **ETTN** | The unique ID the portal assigns to a document. It is a UUID-like string. The portal creates it; we do not send it. |
+| **VKN / TCKN** | Turkish tax numbers: VKN is 10 digits, TCKN is 11 digits. The library checks that they contain only digits and have the right length. |
+| **kuruş** | One hundredth of a Turkish lira. All money math is done in integer kuruş so we never lose a cent to floating-point rounding. |
+| **Onaylanmadı / Onaylandı** | "Not approved" (a draft) and "approved" (signed). Drafts can be deleted; approved documents cannot. |
+| **Producer receipt (müstahsil makbuzu)** | A receipt issued to a producer (for example a farmer). Deductions are subtracted from the total to calculate the payable amount. |
+| **Self-employed receipt (serbest meslek makbuzu, SMM)** | A receipt issued by a freelancer/professional. Withholding and VAT rules are different from invoices. |
+| **belgeTip** | The portal's document type field for downloads: `FATURA`, `MÜSTAHSİL MAKBUZU`, or `SERBEST MESLEK MAKBUZU`. Using the wrong one gives an empty response. |
+| **Hata kodu: 4** | The portal's "I am busy right now, try again later" response. We expose it as `ErrPortalBusy`. |
+
+## Before you start
+
+You need **Go 1.24 or newer**. That is all — the library has no external
+dependencies.
 
 ```bash
 go get github.com/ugurkorkmaz/fatura
@@ -74,17 +96,22 @@ import (
 )
 ```
 
-## Quick start
+The test portal lives at `https://earsivportaltest.efatura.gov.tr` and the live
+portal at `https://earsivportal.efatura.gov.tr`. Start with the test portal;
+you can switch later by using `NewClient` instead of `NewTestClient`.
 
-The following example connects to the test portal, creates an invoice draft,
-resolves its ETTN, reads the detail, fetches HTML, and downloads the ZIP
-package:
+## Your first invoice in five minutes
+
+Let's create a real draft on the test portal and walk through every step. Do
+not worry if the test portal occasionally replies "busy" — we will show you how
+to recognize that too.
 
 ```go
 package main
 
 import (
     "context"
+    "errors"
     "fmt"
     "log"
     "time"
@@ -97,13 +124,15 @@ import (
 func main() {
     ctx := context.Background()
 
-    // Test portal:
+    // Test portal. For production use fatura.NewClient(...) instead.
     client := fatura.NewTestClient(fatura.WithTimeout(30 * time.Second))
-    // Production portal: fatura.NewClient(fatura.WithTimeout(30 * time.Second))
 
-    if err := client.Login(ctx, "username", "password"); err != nil {
+    // Allocate a test user and log in. In production use client.Login(...).
+    username, _, err := client.LoginWithTestUser(ctx)
+    if err != nil {
         log.Fatalf("login failed: %v", err)
     }
+    fmt.Println("Logged in as:", username)
     defer func() { _ = client.Logout(ctx) }()
 
     now := time.Now()
@@ -126,12 +155,19 @@ func main() {
             UnitPrice: 500,
             VATRate:   20,
         }},
-        Note: "Example invoice",
+        Note: "My first invoice with fatura",
     })
     if err != nil {
+        switch {
+        case errors.Is(err, fatura.ErrPortalBusy):
+            log.Println("The test portal is busy right now; try again in a little while.")
+        case errors.Is(err, fatura.ErrAmbiguousResult):
+            log.Println("The draft may have been created, but its ETTN could not be resolved uniquely. Check ListDrafts before retrying.")
+        }
         log.Fatalf("could not create invoice: %v", err)
     }
-    fmt.Printf("ETTN: %s, number: %s, date: %s, status: %s\n",
+
+    fmt.Printf("Created: ettn=%s number=%s date=%s status=%s\n",
         created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
     detail, err := client.GetInvoice(ctx, created.Ettn)
@@ -154,11 +190,29 @@ func main() {
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println("ZIP bytes:", len(zipBytes))
+    fmt.Println("Downloaded ZIP bytes:", len(zipBytes))
 }
 ```
 
-## Client, environment, and session
+What just happened?
+
+1. `LoginWithTestUser` asked the test portal for a temporary user and logged
+   in. The password is always `"1"` on the test portal.
+2. `CreateInvoice` validated the invoice, calculated all amounts, took a
+   before-and-after snapshot of the day's drafts, sent the create request, and
+   found the new draft in the snapshot difference. That is how it knows the
+   ETTN even though the portal does not return it.
+3. `GetInvoice` read the detail back and gave us typed Go structs.
+4. `GetDocumentHTML` returned the portal-rendered HTML.
+5. `DownloadDocument` returned the official ZIP package bytes.
+
+> **A gentle warning:** the test portal is shared by many people and can
+> sometimes answer creation requests with `Hata kodu: 4` ("the portal is
+> busy"). That is not your fault. Our library reports it as `ErrPortalBusy`;
+> wait a little and try again later. See
+> [Verification status](docs/verification.md) for what has been verified live.
+
+## Getting to know the client
 
 ### Creating a client
 
@@ -170,52 +224,59 @@ prod := fatura.NewClient(
     fatura.WithUserAgent("my-app/1.0"),
 )
 
-// Test: https://earsivportaltest.efatura.gov.tr
+// Test portal: https://earsivportaltest.efatura.gov.tr
 test := fatura.NewTestClient(
     fatura.WithTimeout(30 * time.Second),
 )
 ```
 
-Available options:
+All options are optional; the defaults are sensible. Here is what you can tune:
 
-| Option | Description |
+| Option | What it does |
 | --- | --- |
-| `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Selects the environment (`NewClient`; `NewTestClient` already selects test). |
-| `WithTimeout(d time.Duration)` | Per-request timeout. |
-| `WithRetry(attempts int, backoff time.Duration)` | Retry attempts and initial backoff for read-only requests only on network errors/HTTP 5xx (default: 3 attempts, 500 ms, doubling each time). |
-| `WithBusyRetry(attempts int, backoff time.Duration)` | Optional retry policy for read-only requests on portal density errors (`ErrPortalBusy`, default: 1 attempt / disabled). Mutations are never retried. |
-| `WithLogger(Logger)` | Optional structured logger for safe request/retry metadata; tokens, credentials, bodies, and payloads are never logged. |
-| `WithHTTPClient(*http.Client)` | Supplies a custom HTTP client (proxy, TLS, transport). |
-| `WithBaseURL(string)` | Replaces the portal base URL; useful for test servers and `httptest`. |
-| `WithUserAgent(string)` | Request `User-Agent` (default: browser-like `DefaultUserAgent`). |
+| `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Chooses the environment when using `NewClient`. |
+| `WithTimeout(d)` | Sets the timeout for each HTTP request. Default: 30 seconds. |
+| `WithRetry(attempts, backoff)` | Retries read-only requests on network errors and HTTP 5xx responses. Default: 3 attempts, 500 ms initial backoff, doubling each time. |
+| `WithBusyRetry(attempts, backoff)` | Optionally retries read-only requests when the portal returns `ErrPortalBusy` (`Hata kodu: 4`). Default: disabled (1 attempt). Mutations are never retried. |
+| `WithLogger(logger)` | Receives safe structured events for requests and retries. |
+| `WithHTTPClient(httpClient)` | Lets you bring your own `*http.Client` (proxy, TLS, custom transport). |
+| `WithBaseURL(url)` | Replaces the portal base URL; great for tests and `httptest`. |
+| `WithUserAgent(ua)` | Changes the `User-Agent` header. Default: browser-like `DefaultUserAgent`. |
 
-The client is safe for concurrent use; the token is stored under a lock. Every
-network method takes `context.Context` as its first argument.
+The client is safe for concurrent use. Every network method takes
+`context.Context` as its first argument, so you can cancel requests or put a
+deadline around a whole operation (for example, a create sequence makes a few
+requests, so a surrounding context timeout is a good idea).
 
-### Retry policy
+### Logging and retries
 
-- Read-only requests (`Login`, `GetTestCredentials`, listing, detail reads,
-  HTML rendering, user/recipient lookup, request listing, phone lookup, and
-  document download) retry on network errors and HTTP 5xx responses with
-  exponential backoff.
-- Mutations (creation, deletion, signing, dispute create/respond) are always
-  sent at most once, regardless of the retry setting, to avoid duplicate legal
-  documents.
-- Portal business errors returned with HTTP 200 (for example density error
-  `Hata kodu: 4`) are not retried by default; they are classified with
-  `errors.Is(err, fatura.ErrPortalBusy)` and the caller decides when to retry.
-  Read-only commands can opt into retrying this error with `WithBusyRetry`;
-  mutations ignore that setting and are always sent at most once.
-- Explicit session-timeout texts return `ErrSessionExpired` and clear the local
-  token. The ambiguous `"Bu işlem için yetkiniz yok"` message is verified with a
-  harmless `getUserMenu` probe: a healthy token preserves the original
-  permission error, while a token that fails the same way is cleared and
-  reported as `ErrSessionExpired`.
-- Session tokens in URLs are masked in network error messages so they do not
-  leak into logs.
-- Dispatch errors expose the request correlation ID in `APIError.CallID`.
+If you want to see what the client is doing in your own logs, pass a
+`LoggerFunc`:
 
-### Login and logout
+```go
+client := fatura.NewClient(fatura.WithLogger(fatura.LoggerFunc(func(entry fatura.LogEntry) {
+    log.Printf("level=%s event=%s op=%s attempt=%d status=%d duration=%s callid=%s err=%s",
+        entry.Level, entry.Event, entry.Op, entry.Attempt, entry.StatusCode,
+        entry.Duration, entry.CallID, entry.Error)
+})))
+```
+
+Log entries include the method, path (without the query string), command/page,
+attempt number, HTTP status, duration, correlation ID when available, and a
+redacted error. Credentials, tokens, request bodies, and document payloads are
+never logged.
+
+Retry behavior is deliberately conservative because invoicing is a legal
+business:
+
+- **Read-only requests** may be retried on temporary network errors and HTTP
+  5xx responses. `WithBusyRetry` adds an opt-in retry for the portal's density
+  response.
+- **Mutations** (creating, deleting, signing, creating/answering disputes) are
+  always sent at most once. Sending a create request twice could produce two
+  real invoices — nobody wants that.
+
+### Logging in and out
 
 ```go
 ctx := context.Background()
@@ -225,13 +286,12 @@ if err := client.Login(ctx, "username", "password"); err != nil {
 defer func() { _ = client.Logout(ctx) }()
 ```
 
-- The test environment uses `assoscmd=login`; production uses
-  `assoscmd=anologin`.
-- A failed login clears any previous local token so the old session cannot be
-  used accidentally.
-- `Logout` clears the local token even if the remote logout fails.
+On the test portal, `assoscmd=login` is used; on production it is
+`assoscmd=anologin`. If login fails, any old local token is cleared so you
+cannot accidentally keep working with the wrong account. `Logout` clears the
+local token even if the remote logout call fails.
 
-To allocate and log in with a test portal user:
+To let the test portal pick a user for you:
 
 ```go
 client := fatura.NewTestClient()
@@ -239,21 +299,19 @@ username, password, err := client.LoginWithTestUser(ctx)
 if err != nil {
     log.Fatal(err)
 }
-// Optional lower-level flow:
-// username, password, err := client.GetTestCredentials(ctx)
+// username is the allocated test user; password is always "1".
+// If you prefer to do the two steps yourself:
+// username, password, err = client.GetTestCredentials(ctx)
 // err = client.Login(ctx, username, password)
 ```
 
-`GetTestCredentials` works only in the test environment; in production it
-returns an error without making a network request.
+`LoginWithTestUser` and `GetTestCredentials` only work in the test environment;
+on production they return an error without calling the network.
 
-### Session expiry and token
+### When the session expires
 
-When the portal reports an expired session, the error matches
-`ErrSessionExpired` and the local token is cleared. Because the portal uses the
-same `"Bu işlem için yetkiniz yok"` message for both expired tokens and genuine
-permission denials, the client probes `getUserMenu` before deciding; an
-unrelated probe failure (network/5xx) leaves the live token untouched:
+Sometimes the portal tells us the session is over. The client clears the local
+token and the error matches `ErrSessionExpired`:
 
 ```go
 _, err := client.GetUser(ctx)
@@ -262,18 +320,37 @@ if errors.Is(err, fatura.ErrSessionExpired) {
 }
 ```
 
-Network calls made without a token return `fatura.ErrNotLoggedIn`.
+The portal uses the same `"Bu işlem için yetkiniz yok"` message for both an
+expired token and a genuine permission denial. To avoid guessing, the client
+makes a harmless `getUserMenu` request:
+
+- If that probe succeeds, your token is healthy and you get the original
+  permission error.
+- If the probe fails with the same permission message, the token is treated as
+  expired, cleared, and the error matches `ErrSessionExpired`.
+- If the probe fails for some unrelated reason (network, temporary outage),
+  your live token is kept safe.
+
+### Keeping your token safe
+
+- Tokens live in memory only; the library never writes them to disk.
+- Tokens in network error URLs are masked before errors are returned/logged.
+- `GetDownloadURL` returns a URL that **contains your live token** in its query
+  string. Treat that URL as a secret: do not log it, paste it into public
+  places, or put it in a browser where it might leak through history/Referer.
+- Use `DownloadDocument` when you want the client to perform the download and
+  redact token-bearing errors automatically.
 
 ## Invoices
 
-### Basic invoice draft
+### A simple invoice
 
-Only the buyer and at least one line item are required. Empty date/time fields
-default to today and the current time; currency defaults to `TRY` and invoice
-type to `SATIS`.
+Only the buyer and at least one line item are required. If you leave the date
+empty, today is used; if you leave the time empty, the current time is used.
+Currency defaults to `TRY` and invoice type defaults to `SATIS`.
 
 ```go
-created, err := client.CreateInvoice(ctx, &entity.Invoice{
+invoice := &entity.Invoice{
     Buyer: entity.Buyer{
         TaxOrIdentityNumber: "1111111111", // VKN (10 digits) or TCKN (11 digits)
         Title:               "EXAMPLE SOFTWARE INC.",
@@ -286,23 +363,19 @@ created, err := client.CreateInvoice(ctx, &entity.Invoice{
         UnitPrice: 1000,
         VATRate:   20,
     }},
-})
+}
+
+created, err := client.CreateInvoice(ctx, invoice)
 if err != nil {
-    var ambiguous *fatura.AmbiguousResultError
-    if errors.As(err, &ambiguous) {
-        // The document may exist; do not create it again. Inspect:
-        log.Printf("ambiguous result, candidates: %d", len(ambiguous.Candidates))
-    }
     log.Fatal(err)
 }
-fmt.Printf("created: ettn=%s number=%s date=%s status=%s\n",
-    created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
+fmt.Printf("ETTN: %s, number: %s\n", created.Ettn, created.DocumentNumber)
 ```
 
-`CreateInvoice` / `CreateProducerReceipt` / `CreateSelfEmployedReceipt` are
-typed shortcuts for `CreateDraft`. `CreateDraft` accepts pointer or value forms
-of `entity.Invoice`, `entity.ProducerReceipt`, and
-`entity.SelfEmployedReceipt`, and returns `*entity.CreatedDocument`:
+`CreateInvoice`, `CreateProducerReceipt`, and `CreateSelfEmployedReceipt` are
+typed shortcuts around `CreateDraft`. `CreateDraft` accepts either pointers or
+values for all three document models and always returns
+`*entity.CreatedDocument`:
 
 ```go
 created, err := client.CreateDraft(ctx, invoice)            // *entity.Invoice
@@ -311,22 +384,36 @@ created, err = client.CreateDraft(ctx, producerReceipt)     // *entity.ProducerR
 created, err = client.CreateDraft(ctx, selfEmployedReceipt) // *entity.SelfEmployedReceipt
 ```
 
-> The portal assigns the ETTN and rejects a client-supplied ETTN/UUID, so
-> creation models contain no ETTN/UUID fields. The library takes a draft-list
-> snapshot before and after creation and resolves the new row by set
-> difference, returning `Ettn`, `DocumentNumber`, `Date`, and `ApprovalStatus`
-> in `CreatedDocument`.
->
-> Concurrent creations through the same `Client` are serialized. If the
-> difference does not narrow to one row (for example the list is eventually
-> consistent or another process created a document at the same time), the
-> error matches `ErrAmbiguousResult` and is a `*fatura.AmbiguousResultError`
-> carrying `Candidates`. In that case the document probably exists: **do not
-> create it again**; inspect `Candidates` or call `ListDrafts`.
+### How ETTN resolution works (and why you don't need to worry)
 
-### Line items: discount, VAT, and additional tax
+The portal does not accept an ETTN from us, and it does not return the ETTN in
+the create response. It assigns the ETTN quietly and expects us to find it
+later.
 
-Calculation order per item:
+So `CreateDraft` does this:
+
+1. Takes a snapshot of the day's drafts.
+2. Sends the create request.
+3. Takes another snapshot of the day's drafts.
+4. Looks at the new rows that appeared and narrows them using the buyer's
+   tax/identity number, date, and name.
+5. Returns the matching row as `entity.CreatedDocument` with `Ettn`,
+   `DocumentNumber`, `Date`, and `ApprovalStatus`.
+
+If the portal is slow to update the list or another process creates a document
+at the same time, the new row may not be uniquely identifiable. In that case
+you get `*fatura.AmbiguousResultError` (`errors.Is(err, fatura.ErrAmbiguousResult)`).
+The document **probably exists** — do not blindly create it again. Inspect
+`ambiguous.Candidates` or call `ListDrafts` and decide.
+
+Concurrent create calls through the same `Client` are serialized so they do not
+step on each other. Different processes/clients are a separate concern; if you
+run multiple workers against the same portal account, serialize creation
+yourself (or use one worker for creates).
+
+### Line items: discounts, VAT, and additional tax
+
+For each line item the calculation happens in this order:
 
 1. Gross = `Quantity × UnitPrice`
 2. Discount = Gross × `DiscountRate` (0–100)
@@ -334,7 +421,10 @@ Calculation order per item:
 4. VAT = Net × `VATRate` (0–100)
 5. Additional tax = Net × `AdditionalTaxRate` (0–100)
 
-Each step is rounded separately in integer kuruş.
+Every step is rounded separately to an integer kuruş. A tiny example: quantity
+`4`, unit price `500`, discount `10%`, VAT `20%`, additional tax `5%` gives
+gross `2000.00`, discount `200.00`, net `1800.00`, VAT `360.00`, additional tax
+`90.00`, and grand total `2250.00`.
 
 ```go
 LineItems: []entity.InvoiceItem{
@@ -358,11 +448,15 @@ LineItems: []entity.InvoiceItem{
 }
 ```
 
+Unit codes come from UN/ECE Recommendation 20. A few common ones are `C62`
+(piece), `KGM` (kilogram), `LTR` (litre), `HUR` (hour), `DAY` (day). The
+`entity/enum/unit` package has helpers if you prefer constants over strings.
+
 ### Buyer, address, and contact details
 
-Use `Title` for legal entities and `FirstName`/`LastName` for individuals; at
-least one is required. Address and contact fields are optional; when country is
-omitted, `"Türkiye"` is sent.
+Use `Title` for a company and `FirstName`/`LastName` for a person. At least one
+of them must be non-empty. Address and contact fields are optional; if country
+is empty, `"Türkiye"` is sent.
 
 ```go
 Buyer: entity.Buyer{
@@ -392,7 +486,7 @@ Buyer: entity.Buyer{
 
 ### Foreign currency invoice
 
-Non-TRY currencies require a positive exchange rate:
+If the currency is not `TRY`, you must provide a positive exchange rate:
 
 ```go
 rate := 37.42
@@ -413,11 +507,12 @@ invoice := &entity.Invoice{
 }
 ```
 
-### Order, waybill, POS receipt, and special base
+### Order, waybill, POS receipt, and special base fields
 
-When `OrderDate`, `WaybillDate`, or `Receipt.Date` is empty, an empty string is
-sent (it does not fall back to today). Empty receipt time/type are sent as a
-single space.
+These are optional extras for invoices that need them. Empty order/waybill/receipt
+dates are sent as empty strings — they do **not** silently become today. Empty
+receipt time/type are sent as a single space, because that is what the portal
+expects.
 
 ```go
 invoice := &entity.Invoice{
@@ -445,11 +540,11 @@ invoice := &entity.Invoice{
 }
 ```
 
-### Overriding totals
+### Overriding totals (only when you really need to)
 
-Totals are computed from line items by default. To override a partial set of
-totals, provide `Invoice.Totals`; consistency equations are verified and even a
-one-kuruş mismatch is rejected:
+Normally totals are calculated from the lines. If you need to override some of
+them, provide `invoice.Totals`. The client checks that the equations still hold;
+even a one-kuruş mismatch is rejected before anything is sent to the portal:
 
 ```go
 payable := 240.0
@@ -462,7 +557,7 @@ invoice := &entity.Invoice{
 }
 ```
 
-Verified equations:
+The equations that must hold:
 
 - `TaxBase = LineTotal − TotalDiscount`
 - `TotalTaxes = CalculatedVAT + AdditionalTaxes`
@@ -470,12 +565,12 @@ Verified equations:
 - `PayableAmount = GrandTotal`
 
 Tolerance is `1e-6`. An inconsistent override returns
-`*entity.ValidationError` before any request is sent.
+`*entity.ValidationError` without making a network request.
 
-### Local calculation and validation (offline)
+### Trying things offline before sending
 
-Payloads can be computed, validated, or inspected directly without a network
-call:
+You can validate and calculate an invoice entirely offline — no login, no
+network, no side effects:
 
 ```go
 invoice := &entity.Invoice{
@@ -505,12 +600,13 @@ if err != nil {
 fmt.Printf("Portal line count: %d\n", len(payload["malHizmetTable"].([]any)))
 ```
 
-Use `entity.ComputeLineItem(item)` to compute a single line.
+For a single line, `entity.ComputeLineItem(item)` is available too.
 
 ### Listing invoices
 
-`ListDrafts` automatically splits the range into 7-day chunks. The default
-`HangiTipEArsiv` (`"5000/30000"`) returns only invoices:
+`ListDrafts` automatically splits the date range into 7-day chunks (the portal
+does not like huge ranges). The default kind, `HangiTipEArsiv` (`"5000/30000"`),
+returns invoices only:
 
 ```go
 start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.Local)
@@ -525,8 +621,9 @@ for _, doc := range docs {
 }
 ```
 
-`HangiTipBuyuk` (`"Buyuk"`) is not a type filter; it is a superset containing
-invoices and both receipt types. Use `WithDocumentType` to filter:
+`HangiTipBuyuk` (`"Buyuk"`) is not a document-type filter; it is a superset
+containing invoices and both receipt types. Use `WithDocumentType` if you want a
+single type:
 
 ```go
 import "github.com/ugurkorkmaz/fatura/entity/enum/document"
@@ -544,29 +641,30 @@ smmDocs, err := client.ListDrafts(ctx, start, end,
 )
 ```
 
-`entity.Document` fields:
+Each row is an `entity.Document`:
 
 | Field | Meaning |
 | --- | --- |
-| `Ettn` | Document ETTN. |
+| `Ettn` | The document's ETTN. |
 | `DocumentNumber` | Portal `belgeNumarasi`. |
 | `BuyerTaxOrIdentityNumber` | Buyer VKN/TCKN. |
-| `BuyerName` | Buyer title/name. The portal may omit this on producer receipt rows. |
+| `BuyerName` | Buyer title/name. The portal may leave this empty on producer receipt rows. |
 | `Date` | Normalized `dd/MM/yyyy` date. |
-| `DocumentType` | `FATURA`, `MÜSTAHSİL MAKBUZU`, or `SERBEST MESLEK MAKBUZU` (defaults to `FATURA`). |
-| `ApprovalStatus` | `Onaylandı`, `Onaylanmadı`, etc. (defaults to `Onaylanmadı`). |
-| `RawJSON()` | Original JSON row, preserved for delete and signing requests. |
+| `DocumentType` | `FATURA`, `MÜSTAHSİL MAKBUZU`, or `SERBEST MESLEK MAKBUZU` (default `FATURA`). |
+| `ApprovalStatus` | `Onaylandı`, `Onaylanmadı`, etc. (default `Onaylanmadı`). |
+| `RawJSON()` | Original portal JSON row, preserved for delete/sign requests. |
 
 ### Listing incoming documents
 
-Documents issued to the current user come from two separate portal views:
+Documents issued to you can come from two different places, and the portal has
+two separate lists for them:
 
 ```go
-// Documents issued through the portal itself ("Adıma Kesilen Belgeler").
+// Documents issued through the portal itself.
 incoming, err := client.ListIncomingDocuments(ctx, start, end)
 
-// Documents issued through an external integrator ("Portal Harici Adıma
-// Düzenlenen Belgeler"). All filters are optional; empty values mean no filter.
+// Documents issued through an external integrator.
+// All filters are optional; empty strings mean "no filter".
 external, err := client.ListIncomingExternal(ctx, start, end, fatura.IncomingExternalFilters{
     SellerTaxOrIdentityNumber: "9999999999",
     DocumentType:              "FATURA",
@@ -577,12 +675,15 @@ for _, doc := range external {
 }
 ```
 
+`ListIncomingExternal` rows carry the seller's identity and the integrator's
+own invoice number, because in that list you are always the buyer.
+
 ### Reading invoice details
 
 `GetInvoice` returns a typed `entity.InvoiceDetail`. Line amounts are safely
-recomputed from portal rates; document totals are **preferred from the portal
-response** and fall back to computed values when a field is absent. Turkish
-decimal format (`"1.234,56"`) is supported.
+recalculated from the portal rates; document totals are **preferred from the
+portal's own response** and fall back to computed values only when the portal
+omits a field. Turkish decimal format (`"1.234,56"`) is parsed for you.
 
 ```go
 detail, err := client.GetInvoice(ctx, ettn)
@@ -602,11 +703,11 @@ for _, line := range detail.LineItems {
 }
 fmt.Println("Totals:", detail.Totals)
 
-// Raw response retains fields not mapped into the detail:
+// Raw response keeps fields not mapped into the detail:
 fmt.Println("Portal invoice type:", detail.Raw["faturaTipi"])
 ```
 
-For raw JSON access use `GetDocument`:
+If you want the raw JSON instead, `GetDocument` is your friend:
 
 ```go
 raw, err := client.GetDocument(ctx, ettn) // default: document.Invoice
@@ -616,25 +717,25 @@ raw, err = client.GetDocument(ctx, ettn, document.SelfEmployedReceipt)
 
 ### HTML view
 
-`GetDocumentHTML` returns the portal-rendered HTML as-is; the library does not
-convert HTML to PDF. It works for invoices and producer receipts:
+`GetDocumentHTML` returns the portal-rendered HTML exactly as-is; the library
+does not turn HTML into PDF. It works for invoices and producer receipts:
 
 ```go
 html, err := client.GetDocumentHTML(ctx, ettn, fatura.ApprovalApproved)
 // or fatura.ApprovalNotApproved
 ```
 
-Self-employed receipts trigger a portal Java exception on HTML rendering. In
-that case the error is a `*fatura.APIError` for which
-`errors.Is(err, fatura.ErrPortalDefect)` is true, and the message explains the
-ambiguity between a bad ETTN and the SMM portal defect and points to working
-alternatives. See [Self-employed receipts](#self-employed-receipts).
+Self-employed receipts trigger a Java exception on the portal's HTML view. That
+is a portal defect, not your fault. The error matches
+`errors.Is(err, fatura.ErrPortalDefect)` and the message explains the two
+possible causes (wrong ETTN or an SMM document) and how to work around it. See
+[Self-employed receipts](#self-employed-receipts).
 
 ### Downloading documents
 
-`DownloadDocument` returns different formats depending on document type:
+The portal returns different formats depending on the document type:
 
-| Document type | `document.Type` | `belgeTip` | Response format |
+| Document type | `document.Type` | `belgeTip` | What you get |
 | --- | --- | --- | --- |
 | Invoice | `document.Invoice` (default) | `FATURA` | ZIP (`PK`) |
 | Producer receipt | `document.ProducerReceipt` | `MÜSTAHSİL MAKBUZU` | ZIP (`PK`) |
@@ -654,8 +755,8 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-To build the same download URL without making a network request (for a
-browser or external downloader):
+If you need a URL to hand to a browser or another downloader, use
+`GetDownloadURL`. It does not make a network request:
 
 ```go
 downloadURL, err := client.GetDownloadURL(
@@ -663,23 +764,23 @@ downloadURL, err := client.GetDownloadURL(
 )
 ```
 
-> Security warning: the returned URL contains the active session token in its
-> query string. Do not log or share it.
+> **Security warning:** the returned URL contains your active session token.
+> Keep it secret; do not log it or share it.
 
-Important details:
+Things worth knowing about downloads:
 
-- The portal sends a misleading `Content-Type: application/json` for every
-  document; the library ignores it and inspects magic bytes (`PK`, `%PDF`).
-- Wrong `belgeTip` returns **HTTP 200 with an empty body**. The resulting error
-  message lists the possible causes: mismatched document type, wrong ETTN, or
-  wrong approval status.
-- HTTP 200 JSON error envelopes become `*APIError`.
+- The portal sends `Content-Type: application/json` for every document — even
+  ZIPs and PDFs. Ignore it; the library checks the magic bytes (`PK`, `%PDF`).
+- Wrong `belgeTip` returns **HTTP 200 with an empty body**. The error message
+  explains that the document type, ETTN, or approval status may be wrong.
+- HTTP 200 JSON error bodies become `*APIError`.
 - The library returns raw bytes; it does not unzip archives or generate PDFs.
 
 ### Deleting drafts
 
-The portal expects the full list row, not just the ETTN. Pass rows from
-`ListDrafts` directly to `DeleteDrafts`. Only `Onaylanmadı` drafts are allowed:
+The portal expects the whole list row, not just the ETTN, so pass rows from
+`ListDrafts` directly to `DeleteDrafts`. Only `Onaylanmadı` drafts can be
+deleted:
 
 ```go
 day := time.Now()
@@ -702,11 +803,12 @@ if len(targets) > 0 {
 }
 ```
 
-`DeleteDrafts` verifies the portal success sentence and the deleted count. The
-test portal may return `"Silinirken bir sorun oluştu."` for some documents; this
-is returned as `*APIError`. Re-check the list after deletion.
+`DeleteDrafts` checks the portal's success sentence and the deleted count. The
+test portal can be a little moody about deletion and may return
+`"Silinirken bir sorun oluştu."`; you will receive that as `*APIError`. Always
+re-check the list afterwards.
 
-If you already know the ETTN, `CancelDraft` fetches the summary for you:
+If you already know the ETTN, `CancelDraft` finds the summary row for you:
 
 ```go
 if err := client.CancelDraft(ctx, ettn, "Wrong transaction"); err != nil {
@@ -719,19 +821,19 @@ err := client.CancelDraft(ctx, ettn, "Wrong transaction", time.Now().AddDate(0, 
 
 ## Producer receipts
 
-`entity.ProducerReceipt` models a producer receipt (müstahsil makbuzu). The
-portal names the counterparty fields `aliciAdi`/`aliciSoyadi`; there is no
-title field. At least one of first/last name is required.
+`entity.ProducerReceipt` is for a producer receipt (müstahsil makbuzu). The
+portal calls the counterparty fields `aliciAdi`/`aliciSoyadi`; there is no title
+field. At least one of first/last name must be filled in.
 
 ```go
 receipt := &entity.ProducerReceipt{
-    DocumentNumber: "MM-2026-001", // portal assigns if empty
+    DocumentNumber: "MM-2026-001", // portal assigns it if empty
     Date:           "05/09/2026",  // today if empty
     Time:           "10:00:00",    // current time if empty
     City:           "Konya",
     Website:        "https://production.example.test",
     Note:           "September purchase",
-    DeliveryDate:   "", // defaults to document date
+    DeliveryDate:   "", // defaults to the document date
     Producer: entity.Producer{
         TaxOrIdentityNumber: "11111111111",
         FirstName:           "Ayşe",
@@ -758,15 +860,19 @@ if err != nil {
 fmt.Println("Producer receipt ETTN:", created.Ettn)
 ```
 
-### Producer receipt calculations
+### The math, in plain words
 
 - Line amount = `Quantity × UnitPrice`.
 - Each of the four deductions is calculated on the **full line amount** and
-  rounded separately; rates are 0–100.
-- `vergilerDahilToplamTutar` equals the line total (deductions are not added).
-- `odenecekTutar = lineTotal − totalTaxes` (deductions are subtracted).
-- The library computes line amounts and all four deduction amounts; receipts do
-  not have a totals override.
+  rounded separately. Rates are percentages from 0 to 100.
+- `vergilerDahilToplamTutar` equals the line total — deductions are not added.
+- `odenecekTutar = lineTotal − totalTaxes` — deductions are subtracted from
+  what the producer receives.
+- Receipts have no totals override; the library is the source of truth for the
+  arithmetic.
+
+For the example above: line total `1200.00`, total deductions `54.00`, payable
+`1146.00`.
 
 Offline calculation:
 
@@ -780,7 +886,7 @@ fmt.Println("Gross:", totals.LineTotal, "Deductions:", totals.TotalTaxes, "Payab
 
 ### Listing and reading producer receipts
 
-There is no separate list command; filter the `Buyuk` list:
+There is no separate list command for producer receipts; filter the `Buyuk` list:
 
 ```go
 docs, err := client.ListDrafts(ctx, start, end,
@@ -789,7 +895,8 @@ docs, err := client.ListDrafts(ctx, start, end,
 )
 ```
 
-Detail amounts are not recalculated; the portal's stored values are returned:
+When reading, the amounts are **not** recalculated; the portal's stored record
+is returned:
 
 ```go
 detail, err := client.GetProducerReceipt(ctx, ettn)
@@ -799,7 +906,7 @@ if err != nil {
 fmt.Println("Number:", detail.DocumentNumber)
 fmt.Println("Producer:", detail.Producer.FirstName, detail.Producer.LastName)
 fmt.Println("Delivery date:", detail.DeliveryDate)
-fmt.Println("Note:", detail.Note) // one trailing \n added by the portal is stripped
+fmt.Println("Note:", detail.Note) // one trailing \n added by portal is stripped
 fmt.Println("Gross:", detail.Totals.LineTotal)
 fmt.Println("Withholding:", detail.Totals.TaxAmounts.IncomeTaxWithholding)
 fmt.Println("Pasture fund:", detail.Totals.TaxAmounts.PastureFund)
@@ -809,12 +916,12 @@ fmt.Println("Total deductions:", detail.Totals.TotalTaxes)
 fmt.Println("Payable:", detail.Totals.PayableAmount)
 ```
 
-The portal uses asymmetric document-level tax total fields:
+The portal uses asymmetric field names for document-level tax totals:
 `hesaplananv0003`, `hesaplananv9040`, `hesaplananv8001`, and
-`hesaplananvSGK_PRIMTutari`. The library maps them for you; the raw response is
-preserved in `detail.Raw`.
+`hesaplananvSGK_PRIMTutari`. We map them for you, and the raw response is kept
+in `detail.Raw`.
 
-ZIP download:
+To download the ZIP package:
 
 ```go
 zipBytes, err := client.DownloadDocument(
@@ -824,8 +931,8 @@ zipBytes, err := client.DownloadDocument(
 
 ## Self-employed receipts
 
-`entity.SelfEmployedReceipt` models a self-employed receipt (serbest meslek
-makbuzu). The payer can be a legal entity (`Title`) or an individual
+`entity.SelfEmployedReceipt` is for a self-employed receipt (serbest meslek
+makbuzu). The payer can be a company (`Title`) or a person
 (`FirstName`/`LastName`); at least one is required.
 
 ```go
@@ -862,16 +969,18 @@ if err != nil {
 fmt.Println("Self-employed receipt ETTN:", created.Ettn)
 ```
 
-### SMM calculation chain
+### The calculation chain, explained gently
+
+This one has a few steps, so let's walk through it:
 
 - Withholding = gross fee × withholding rate
 - Net fee = gross fee − withholding
-- VAT = **gross fee** × VAT rate (not net fee)
+- VAT = **gross fee** × VAT rate (not net fee — this is important!)
 - VAT withholding = VAT × VAT withholding rate
 - Collected VAT = VAT − VAT withholding
 - Net received = net fee + collected VAT
 
-For the example line above: gross `10,000.00`, withholding `2,000.00`, net fee
+For the example line: gross `10,000.00`, withholding `2,000.00`, net fee
 `8,000.00`, VAT `2,000.00`, VAT withholding `1,000.00`, collected VAT
 `1,000.00`, net received `9,000.00`.
 
@@ -923,11 +1032,11 @@ for _, line := range detail.LineItems {
 }
 ```
 
-In SMM details, **line** derived amounts are recalculated from rates (the
-portal does not return derived amounts); **document** totals come from the
-portal's stored record.
+In SMM details, **line** amounts are recalculated from rates (the portal does
+not return derived line amounts); **document** totals come from the portal's
+stored record.
 
-Download the official PDF directly:
+The official PDF download is direct and simple:
 
 ```go
 pdfBytes, err := client.DownloadDocument(
@@ -935,7 +1044,7 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-SMM HTML rendering is broken on the portal:
+SMM HTML rendering is broken on the portal's side. When that happens:
 
 ```go
 html, err := client.GetDocumentHTML(ctx, smmEttn, fatura.ApprovalApproved)
@@ -943,19 +1052,19 @@ if errors.Is(err, fatura.ErrPortalDefect) {
     var apiErr *fatura.APIError
     errors.As(err, &apiErr)
     fmt.Println("Portal message:", apiErr.PortalMessage) // "String index out of range: 4"
-    // Verify the ETTN first. If the document is an SMM:
+    // Verify the ETTN first. If it really is an SMM:
     // - data: client.GetSelfEmployedReceipt(ctx, smmEttn)
     // - official PDF: DownloadDocument(..., document.SelfEmployedReceipt)
 }
 ```
 
-This Java exception has two possible causes: a wrong/missing ETTN, or an SMM
-document. The error message explains this ambiguity and the working
+This Java exception can mean a wrong/missing ETTN **or** an SMM document. The
+error message walks you through both possibilities and the working
 alternatives.
 
-## User and recipient lookup
+## User and recipient operations
 
-### User information
+### Reading user information
 
 ```go
 user, err := client.GetUser(ctx)
@@ -963,9 +1072,17 @@ if err != nil {
     log.Fatal(err)
 }
 fmt.Println(user.VknTckn, user.Unvan, user.Ad, user.Soyad)
+```
 
-// Safe partial update: reads the current record, merges changes, preserves
-// the read-only VknTckn, then saves the complete model.
+### Safely updating user information
+
+The portal's save command replaces the whole record with whatever you send.
+Sending a partially filled `entity.User` could accidentally clear fields you
+did not mean to touch. That is why `UpdateUser` exists:
+
+```go
+// Reads the current record, applies your changes, keeps VknTckn read-only,
+// and saves the complete merged model.
 updated, err := client.UpdateUser(ctx, func(user *entity.User) {
     user.TelNo = "02161234567"
     user.EPostaAdresi = "accounting@example.test"
@@ -976,12 +1093,11 @@ if err != nil {
 fmt.Println(updated.TelNo, updated.EPostaAdresi)
 ```
 
-`SaveUser` sends the complete user model and can clear fields that are empty
-in a partial struct; prefer `UpdateUser`, which performs a read-merge-write.
-Fields explicitly set to `""` in the callback are cleared intentionally, and
-`VknTckn` is always preserved from the current portal record.
+`SaveUser` still exists for when you really have a complete user model. Prefer
+`UpdateUser`; if you set a field to `""` inside the callback it clears that field
+on purpose, and `VknTckn` is always preserved from the current portal record.
 
-### Recipient lookup by VKN/TCKN
+### Looking up a recipient by VKN/TCKN
 
 ```go
 info, err := client.LookupRecipient(ctx, "1111111111")
@@ -991,13 +1107,14 @@ if err != nil {
 fmt.Println(info.Unvan, info.Adi, info.Soyadi, info.VergiDairesi)
 ```
 
-When no record exists, the portal may return a `entity.RecipientInfo` with
-empty fields. Both `adi`/`soyadi` and the `ad`/`soyad` aliases are parsed.
+If no record exists, the portal may return an `entity.RecipientInfo` with empty
+fields. Both `adi`/`soyadi` and the `ad`/`soyad` aliases are understood.
 
-## Cancellation and objection requests
+## Cancellations and objections
 
-Creation requests work only for approved documents and when portal business
-rules allow; portal rejections return `*APIError`.
+These requests only work when the portal's business rules allow them (for
+example, the document must be approved). If the portal says no, you get a typed
+`*APIError`.
 
 ### Cancellation request
 
@@ -1011,8 +1128,8 @@ if err := client.CreateCancellationRequest(
 }
 ```
 
-Defaults are `Onaylandı` and `FATURA`. To override approval status or document
-type:
+Defaults are approval status `Onaylandı` and document type `FATURA`. If you
+need other values:
 
 ```go
 err := client.CreateCancellation(ctx, fatura.CancellationRequestInput{
@@ -1038,13 +1155,13 @@ err := client.CreateObjectionRequest(ctx, fatura.ObjectionRequest{
 })
 ```
 
-`ReferenceDocumentDate` is sent as `dd/MM/yyyy`. `Ettn`,
-`ReferenceDocumentID`, the date, and `Explanation` are required; all missing
-fields are collected in `*entity.ValidationError`.
+The reference date is sent as `dd/MM/yyyy`. `Ettn`, `ReferenceDocumentID`, the
+date, and `Explanation` are required; all missing fields are collected in
+`*entity.ValidationError`.
 
 ### Objection to a document issued to you
 
-This variant targets a different portal page and requires four extra fields:
+This variant uses a different portal page and needs four extra fields:
 
 ```go
 err := client.CreateIncomingObjectionRequest(ctx, fatura.IncomingObjectionRequest{
@@ -1062,7 +1179,7 @@ err := client.CreateIncomingObjectionRequest(ctx, fatura.IncomingObjectionReques
 })
 ```
 
-### Responding to an incoming request
+### Answering an incoming request
 
 ```go
 // Accept
@@ -1071,7 +1188,7 @@ err := client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
     Answer:    entity.DisputeAnswerAccept, // "1"
 })
 
-// Reject — reason required
+// Reject — a reason is required
 err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
     DisputeID:       "1002",
     Answer:          entity.DisputeAnswerReject, // "2"
@@ -1079,8 +1196,8 @@ err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
 })
 ```
 
-Constants such as `entity.DisputeAnswerAccept`, `entity.DisputeAnswerReject`,
-and `entity.DisputeStatusCreated` live in the `entity` package.
+Constants like `entity.DisputeAnswerAccept`, `entity.DisputeAnswerReject`, and
+`entity.DisputeStatusCreated` live in the `entity` package.
 
 ### Listing requests
 
@@ -1102,10 +1219,10 @@ for _, req := range requests {
 - `Kind`: `0` cancellation, `1` objection (`entity.DisputeKindCancellation` /
   `DisputeKindObjection`).
 - `Status`: `0` created, `1` accepted, `2` rejected, `3` cancelled.
-- `Method`: populated only for objection requests.
-- Missing fields fall back safely (`FATURA`, `"0"`, `""`).
+- `Method`: only populated for objection requests.
+- Missing fields get safe defaults (`FATURA`, `"0"`, `""`).
 
-For raw JSON rows, use `ListRequests`:
+If you need the raw JSON rows, `ListRequests` still returns them:
 
 ```go
 raw, err := client.ListRequests(ctx, start, end)
@@ -1113,8 +1230,8 @@ raw, err := client.ListRequests(ctx, start, end)
 
 ## SMS and HSM signing
 
-The flow has three steps: look up the registered phone (optional), send the SMS
-code, and verify the code to sign documents.
+Signing with SMS takes three small steps: find the registered phone (optional),
+ask the portal to send a code, then verify the code and sign the documents.
 
 ```go
 phone, err := client.GetSMSPhone(ctx)
@@ -1133,8 +1250,8 @@ if err := client.SignDrafts(ctx, oid, code, docs); err != nil {
 }
 ```
 
-`SignDrafts` only succeeds when the portal returns `data.sonuc == "1"`. `docs`
-are document summaries returned by `ListDrafts`.
+`SignDrafts` succeeds only when the portal returns `data.sonuc == "1"`. `docs`
+are the document summaries returned by `ListDrafts`.
 
 HSM signing:
 
@@ -1144,12 +1261,14 @@ if err := client.SignDraftsWithHSM(ctx, docs); err != nil {
 }
 ```
 
-> The test environment may deny SMS/HSM signing commands with
-> `"Bu işlem için yetkiniz yok"`. This is a permanent permission restriction.
+> On the test environment SMS/HSM signing commands may be denied with
+> `"Bu işlem için yetkiniz yok"`. That is a permanent permission restriction,
+> not an expired session.
 
-## Generic command dispatch
+## The escape hatch: Dispatch
 
-For a known portal command without a library method, use `Dispatch`:
+If you know a portal command and page name that does not have a library helper
+yet, `Dispatch` sends it directly:
 
 ```go
 data, err := client.Dispatch(ctx, "COMMAND_NAME", "PAGE_NAME", map[string]any{
@@ -1161,36 +1280,23 @@ if err != nil {
 fmt.Println(string(data))
 ```
 
-- A nil payload sends `{}`; `json.RawMessage`, valid JSON text, structs, and
+A few things to keep in mind:
+
+- `nil` payload sends `{}`. `json.RawMessage`, valid JSON text, structs, and
   maps are accepted.
-- `pageName` is validated by the portal; a wrong page returns
+- The portal validates `pageName`; using the wrong screen gives
   `"Bu işlem için yetkiniz yok"`.
-- For unknown commands, plain string responses are evaluated against failure
+- For unknown commands, plain string responses are checked against failure
   markers; HTML/XML bodies or strings longer than 500 characters are treated as
-  document bodies and not scanned.
-- The library does not contain unverified command or page names.
+  document bodies and skipped.
+- The library does not invent commands. Only use `Dispatch` with commands and
+  page names you have verified.
 
-## Observability and logging
+## Errors: what went wrong and what to do
 
-Use `WithLogger` to receive safe structured events for HTTP attempts, retries,
-and portal-busy retries:
-
-```go
-client := fatura.NewClient(fatura.WithLogger(fatura.LoggerFunc(func(entry fatura.LogEntry) {
-    log.Printf("level=%s event=%s op=%s attempt=%d status=%d duration=%s callid=%s err=%s",
-        entry.Level, entry.Event, entry.Op, entry.Attempt, entry.StatusCode,
-        entry.Duration, entry.CallID, entry.Error)
-})))
-```
-
-Log entries contain method, path (without query), command/page, attempt number,
-status code, duration, correlation ID when available, and a redacted error.
-Credentials, session tokens, request bodies, and document payloads are never
-included.
-
-## Error handling
-
-Portal errors can arrive with HTTP 200. The library returns `*fatura.APIError`:
+Don't be afraid of errors here — they are meant to tell you exactly what
+happened. Portal errors can arrive with HTTP 200, so we always inspect the
+envelope and return `*fatura.APIError`:
 
 ```go
 var apiErr *fatura.APIError
@@ -1206,19 +1312,24 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-- `Code` is parsed from the portal message pattern `Hata kodu: ...`.
-- `ErrSessionExpired` is returned for expired sessions, `ErrNotLoggedIn` when
-  no token exists, `ErrPortalDefect` for portal HTML defects,
-  `ErrUnsupportedModel` for unsupported draft models,
-  `ErrAmbiguousResult` when a created document's ETTN cannot be resolved
-  uniquely, and `ErrPortalBusy` for the portal density/rate-limit response
-  (`Hata kodu: 4`, `Kind == "portal-busy"`).
-- `APIError.Attempts` reports how many attempts were made for the failing
-  request (1 when not retried).
-- Network errors, timeouts, and unexpected HTTP statuses are wrapped in
-  `*fatura.APIError` (`Err` holds the cause).
-- Validation failures return `*entity.ValidationError` with all issues in
-  `Issues` (`Path` + `Message`):
+A quick map of the special errors:
+
+| Check | What it means | What to do |
+| --- | --- | --- |
+| `errors.Is(err, fatura.ErrNotLoggedIn)` | No token is set | Call `Login` |
+| `errors.Is(err, fatura.ErrSessionExpired)` | Portal session ended (confirmed by probe) | Log in again |
+| `errors.Is(err, fatura.ErrPortalBusy)` | Portal is throttling (`Hata kodu: 4`) | Wait and retry later; mutations are not auto-retried |
+| `errors.Is(err, fatura.ErrAmbiguousResult)` | Draft probably exists, ETTN not unique | Inspect `Candidates` / `ListDrafts`; do not blindly recreate |
+| `errors.Is(err, fatura.ErrPortalDefect)` | Portal HTML defect (usually SMM) | Use detail/PDF download |
+| `errors.Is(err, fatura.ErrUnsupportedModel)` | `CreateDraft` got an unknown model | Pass one of the three entity models |
+| `*entity.ValidationError` | Your input failed local validation | Read `Issues` and fix them |
+
+`APIError.Code` is parsed from the portal's `Hata kodu: ...` text.
+`APIError.Attempts` tells you how many attempts were made for the failing
+request (1 when not retried). `APIError.CallID` is useful when talking to the
+portal support or searching logs.
+
+Validation errors contain every problem at once:
 
 ```go
 var verr *entity.ValidationError
@@ -1229,47 +1340,56 @@ if errors.As(err, &verr) {
 }
 ```
 
-## Date, time, and money rules
+Network errors, timeouts, and unexpected HTTP statuses are wrapped in
+`*fatura.APIError` too (`Err` holds the underlying cause), and token values in
+URLs are redacted.
 
-### Date and time
+## Dates, times, and money
 
-- Input dates accept `dd/MM/yyyy`, `dd-MM-yyyy`, or `yyyy-MM-dd` (for ISO, only
-  the date part is used and any trailing time is ignored).
-- An empty document date defaults to today.
-- Order, waybill, and receipt dates are sent as empty strings when omitted
-  (they do not default to today).
-- Time must be `HH:mm:ss`; empty defaults to the current time.
+### Dates and times
+
+- Input dates can be `dd/MM/yyyy`, `dd-MM-yyyy`, or `yyyy-MM-dd` (for ISO, only
+  the date part is used; anything after it is ignored).
+- An empty document date means today.
+- Order, waybill, and receipt dates are sent as empty strings when omitted —
+  they do not default to today.
+- Time must be `HH:mm:ss`; empty means the current time.
 - List methods take `time.Time` and compare by calendar day.
 - Portal list dates (`belgeTarihi`, `dd-MM-yyyy`) are normalized to
   `dd/MM/yyyy`.
 
 ### Money
 
-- All calculations use integer **kuruş** (minor units).
-- Floating-point noise such as `0.615 × 100 = 61.499999999999996` is cleaned
-  to 15 significant digits; half-kuruş values round away from zero
+This is one of the most important parts of the library, so it gets extra care:
+
+- All math is done in integer **kuruş** (minor units).
+- Floating-point noise like `0.615 × 100 = 61.499999999999996` is cleaned to
+  15 significant digits, then half-kuruş values are rounded away from zero
   (`0.615 → 62 kuruş`).
 - Values sent to the portal are always two-decimal, dot-separated strings
   (`"120.00"`).
-- Portal responses in Turkish decimal format (`"1.234,56"`) are parsed too.
-- Non-negative amount/rate validations run before any network call.
+- Portal responses in Turkish decimal format (`"1.234,56"`) are understood.
+- Amount/rate validation runs before any network call.
 
-Summary:
+A tiny summary:
 
-| Document | Line | Document totals |
+| Document | Line calculation | Document totals |
 | --- | --- | --- |
 | Invoice | Gross = qty × price; discount = gross × rate; net = gross − discount; VAT = net × rate; additional tax = net × rate | All fields are kuruş sums of line values; `PayableAmount = GrandTotal` |
 | Producer receipt | Amount = qty × price; four deductions each on full amount × its own rate (rounded separately) | `GrandTotal = LineTotal`; `PayableAmount = LineTotal − TotalTaxes` |
 | Self-employed receipt | Withholding = gross × rate; net fee = gross − withholding; VAT = gross × rate; VAT withholding = VAT × rate; collected = VAT − withholding; net received = net fee + collected | Seven fields are separate kuruş sums of line values |
 
-## Portal behavior and limitations
+## Portal quirks and limitations
 
-- **Portal assigns ETTN:** Creation responses do not include the ETTN; the
-  library resolves it by comparing before/after draft lists and returns
-  `*entity.CreatedDocument`. If the difference is not unique,
-  `*fatura.AmbiguousResultError` is returned; the document may exist, so do not
-  retry creation. Creation requests are not retried automatically.
-- **Command/page mapping:** Each command only works with its own `pageName`;
+The portal is an external system and sometimes behaves in surprising ways.
+Here is what we learned so you do not have to:
+
+- **Portal assigns ETTN:** Creation responses do not include it; we resolve it
+  by comparing before/after draft lists and return `*entity.CreatedDocument`.
+  If the difference is not unique, `*fatura.AmbiguousResultError` is returned;
+  the document may exist, so do not retry creation blindly. Creation requests
+  are not retried automatically.
+- **Command/page mapping:** Each command works only with its own `pageName`;
   mappings are centralized in `commands.go`.
 - **Listing:** Ranges are split into 7-day chunks. `5000/30000` returns only
   invoices; `Buyuk` returns invoices and both receipt types. Incoming document
@@ -1279,9 +1399,9 @@ Summary:
 - **Producer receipt tax totals:** The fourth document field is
   `hesaplananvSGK_PRIMTutari` (the others are `hesaplananv0003`,
   `hesaplananv9040`, `hesaplananv8001`).
-- **Invoice read:** Document totals come from the portal response; `AdditionalTaxes`
-  is always computed because the portal has no separate field. Corrupt line
-  values do not fail reads; they are safely clamped.
+- **Invoice read:** Document totals come from the portal response;
+  `AdditionalTaxes` is always computed because the portal has no separate
+  field. Corrupt line values do not fail reads; they are safely clamped.
 - **SMM HTML defect:** The portal leaks a Java exception when rendering SMM
   HTML; the official PDF download path works.
 - **Downloads:** A wrong `belgeTip` silently returns an empty body; the library
@@ -1292,16 +1412,20 @@ Summary:
 - **Incoming external documents:** `ListIncomingExternal` uses
   `EARSIV_PORTAL_ENTEGRATOR_ADIMA_DUZENLENENLER_SORGULA` on
   `RG_ALICI_ENTEGRATOR`; filters default to empty strings and rows default
-  missing document type/status to `FATURA` / `Onaylanmadı`.
+  missing document type/status to `FATURA` / `Onaylanmadı`. The test portal
+  currently returns a generic error for this command; real integrator data is
+  needed to verify rows live.
 - **Out of scope:** protobuf, HTML-to-PDF conversion, and unverified built-in
   commands (use `Dispatch` for known portal commands).
 
 ## Verification status
 
-Detailed live verification records and the runbook are kept in
+We believe in being transparent about what has been tested against the real
+portal. Detailed live verification notes and a write-test runbook are kept in
 [docs/verification.md](docs/verification.md).
 
-- Offline unit tests, race tests, `go vet`, and CI pass on `main`.
+- Offline unit tests, race tests, `go vet`, staticcheck, govulncheck, fuzz seed
+  tests, and CI pass on `main`.
 - Live read-only checks against the test portal pass (login, user info,
   listing, recipient lookup, dispute listing, permission-denial probe).
 - Live write checks (invoice and both receipt types: create → ETTN resolution
@@ -1311,10 +1435,12 @@ Detailed live verification records and the runbook are kept in
   the portal is available and record the result before relying on write flows
   in production.
 
-## Testing and development
+## Testing and contributing
 
-Offline tests use `httptest` and `testdata/` fixtures; no network or
-credentials are required:
+We like tests. They are how we sleep well at night.
+
+Offline tests use `httptest` and `testdata/` fixtures; no network or credentials
+required:
 
 ```bash
 go build ./...
@@ -1324,7 +1450,7 @@ go tool cover -func=coverage.out | tail -1
 gofmt -l .
 ```
 
-Fuzz tests (seed corpus runs as part of normal tests):
+Fuzz tests (the seed corpus runs as part of normal tests):
 
 ```bash
 go test -fuzz=FuzzPortalFieldHelpers ./entity -fuzztime=10s
@@ -1370,18 +1496,22 @@ dedicated test credentials, never production credentials.
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
 race tests with an 85% coverage threshold (using `-coverpkg=./...`),
 README parity, staticcheck, govulncheck, and compiles the integration-tagged
-tests. A tag push (`v*`) runs the release
-workflow, verifies the matching `CHANGELOG.md` entry, and creates a GitHub
-release if one does not exist.
+tests. A tag push (`v*`) runs the release workflow, verifies the matching
+`CHANGELOG.md` entry, and creates a GitHub release if one does not exist.
+
+Security notes live in [SECURITY.md](SECURITY.md). Contribution guidelines
+(including the English-language convention) live in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Examples
 
-Runnable examples are included:
+Two runnable examples are included:
 
-- [`examples/invoice`](examples/invoice): login, create invoice, read detail,
-  HTML view, and ZIP download against the test/production portal.
-- [`examples/receipts`](examples/receipts): offline calculation of producer and
-  self-employed receipt payloads.
+- [`examples/invoice`](examples/invoice): logs in, creates an invoice, reads its
+  detail, fetches HTML, and downloads the ZIP package against the test or
+  production portal.
+- [`examples/receipts`](examples/receipts): prints producer receipt and
+  self-employed receipt payloads entirely offline.
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1390,3 +1520,52 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 # Offline payload calculation
 go run ./examples/receipts
 ```
+
+## Frequently asked questions
+
+**Do I need production credentials to try the library?**
+No. Use `NewTestClient` and `LoginWithTestUser`. The test portal is shared and
+can be busy, but it is the safest place to experiment.
+
+**Why isn't the ETTN on the `entity.Invoice` struct?**
+Because the portal assigns the ETTN and rejects client-supplied IDs. You get it
+after creation from `entity.CreatedDocument`.
+
+**What if `CreateInvoice` returns `ErrAmbiguousResult`?**
+The document was probably created, but the portal's list did not let us pick
+out the new row uniquely (for example because the list updates slowly or
+another process created a document at the same time). Do not create it again;
+inspect `Candidates` or call `ListDrafts`.
+
+**Why are amounts `float64` in my input but you talk about integer kuruş?**
+Go's input structs use `float64` for convenience, but every calculation is
+immediately converted to integer kuruş with careful rounding. That gives you
+friendly inputs and exact accounting arithmetic.
+
+**Can the library generate a PDF?**
+No, and intentionally so. The portal gives us official HTML, ZIP, and PDF
+output; we return those. Fake client-side PDFs would not be official documents.
+
+**Why does SMM HTML return an error?**
+That is a portal bug. Use `GetSelfEmployedReceipt` for the data and
+`DownloadDocument(..., document.SelfEmployedReceipt)` for the official PDF.
+
+**Can I use it from multiple goroutines/processes?**
+The `Client` is safe for concurrent use. Concurrent creations through the same
+client are serialized. Multiple processes sharing one portal account can still
+race during ETTN resolution, so prefer a single create worker per account.
+
+**Can I use my own HTTP client, proxy, or TLS settings?**
+Yes, pass `WithHTTPClient`.
+
+**How do I test without touching the network?**
+Use the `entity` methods (`Validate`, `ComputeTotals`, `PortalPayload`) and
+`httptest` with `WithBaseURL`, just like the library's own tests.
+
+## Thank you
+
+Thank you for giving this library a try. If something feels confusing, that is
+a bug in the documentation too — please open an issue or a pull request. We
+hope issuing e-Arşiv documents feels a little less intimidating now.
+
+Licensed under the MIT License. See [LICENSE](LICENSE).

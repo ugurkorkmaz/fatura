@@ -1,7 +1,7 @@
-**🇬🇧 English README:** [README.md](README.md)
+**🇬🇧 English README:** [README.md](README.md) · **🇹🇷 Türkçe** (bu sayfa)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#test-ve-geliştirme)
+[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#test-ve-katkı)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go.mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -9,61 +9,82 @@
 [![License](https://img.shields.io/github/license/ugurkorkmaz/fatura)](LICENSE)
 [![Go Report Card](https://goreportcard.com/badge/github.com/ugurkorkmaz/fatura)](https://goreportcard.com/report/github.com/ugurkorkmaz/fatura)
 
-# fatura — GİB e-Arşiv Portal Go istemcisi
+# fatura — Türkiye'nin GİB e-Arşiv Portalı için cana yakın bir Go istemcisi
 
-`fatura`, Türkiye'nin GİB e-Arşiv Portalı için bağımlılıksız bir Go
-istemcisidir (Go 1.24+). Portalın form/HTTP tuhaflıklarını, Türkçe alan
-adlarını, tarih ve para biçimlerini, komut/sayfa eşlemelerini ve bilinen portal
-kusurlarını tiplenmiş Go API'lerinin arkasına gizler.
+Merhaba! 👋
 
-Kütüphanenin yaptıkları:
+Türkiye'nin GİB e-Arşiv Portalı ile koddan uğraşmak zorunda kaldıysanız o
+duyguyu zaten bilirsiniz: bir sürü Türkçe form alanı, çok özel tarih ve para
+biçimleri, HTML yanıtları, gizemli hata mesajları ve tek bir yerde nadiren
+yazılan kurallar.
 
-- Test veya üretim portalına giriş yapar ve oturum belirtecini bellekte tutar.
-- Fatura, müstahsil makbuzu ve serbest meslek makbuzu taslakları oluşturur,
-  portalın atadığı ETTN'yi çözer ve `*entity.CreatedDocument` döndürür.
-- Tüm tutarları tam sayı kuruş (küçük birim) cinsinden hesaplar; portalın
-  beklediği tam biçimlendirilmiş dizeleri, oranları ve toplamları üretir.
-- Herhangi bir ağ çağrısından önce girdiyi doğrular ve tüm sorunları tek
-  seferde bildirir.
-- Belgeleri, portala gelen belgeleri ve harici entegratör belgelerini
-  tiplenmiş satırlarla listeler.
-- Portalın işlediği HTML'i getirir ve resmi belge paketlerini/PDF'lerini
-  indirir.
-- İptal/itiraz talepleri oluşturur, listeler ve bunlara yanıt verir.
-- SMS ve HSM imzalama akışlarını çalıştırır.
-- Portal hatalarını (HTTP 200 iş hataları dahil) tiplenmiş `*fatura.APIError`
-  türüne dönüştürür, oturum süresinin dolmasını algılar ve oturum
-  belirteçlerini ağ hatalarından gizler.
-- Doğrulanmamış komutlar uydurmaz; bilinen portal komutları için kaçış kapısı
-  olarak `Dispatch` kullanılabilir.
+`fatura` bu işi çok daha kolay hale getirmek için burada.
 
-Kapsam dışı: protobuf API'leri, istemci tarafında HTML'den PDF'e dönüştürme ve
-doğrulanmamış portal komutları.
+Portalı çok titiz bir devlet memuru gibi düşünün. Her formun tam olarak doğru
+şekilde, tam olarak doğru sırayla doldurulmasını ister ve bazı tuhaflıkları
+vardır. `fatura` ise yanınızda duran cana yakın yardımcıdır: formları doldurur,
+aritmetiği iki kez kontrol eder, portalın dilini konuşur ve bir şeyler ters
+gittiğinde size ne olduğunu açıkça söyler.
 
-## İçindekiler
+Siz normal Go kodu yazarsınız. Gerisini `fatura` halleder.
 
-1. [Kurulum](#kurulum)
-2. [Hızlı başlangıç](#hızlı-başlangıç)
-3. [Oturum, ortam ve istemci](#oturum-ortam-ve-istemci)
-4. [Faturalar](#faturalar)
-5. [Müstahsil makbuzları](#müstahsil-makbuzları)
-6. [Serbest meslek makbuzları](#serbest-meslek-makbuzları)
-7. [Kullanıcı ve alıcı sorgulama](#kullanıcı-ve-alıcı-sorgulama)
-8. [Fatura iptali ve itiraz talepleri](#fatura-iptali-ve-itiraz-talepleri)
-9. [SMS ve HSM ile imzalama](#sms-ve-hsm-ile-imzalama)
-10. [Genel komut gönderimi](#genel-komut-gönderimi)
-11. [Gözlemlenebilirlik ve günlükleme](#gözlemlenebilirlik-ve-günlükleme)
-12. [Hata yönetimi](#hata-yönetimi)
-13. [Tarih, saat ve para kuralları](#tarih-saat-ve-para-kuralları)
-14. [Portal davranışı ve sınırlamalar](#portal-davranışı-ve-sınırlamalar)
-15. [Doğrulama durumu](#doğrulama-durumu)
-16. [Test ve geliştirme](#test-ve-geliştirme)
-17. [Örnekler](#örnekler)
+**Harici bağımlılığı yoktur**, **Go 1.24+** hedefler; okunması kolay, test
+edilmesi kolay ve portalın neleri yapıp neleri yapamayacağı konusunda dürüst
+olacak şekilde tasarlanmıştır.
 
-## Kurulum
+## Neler yapabilirim?
 
-Go 1.24 veya daha yeni bir sürüm gerekir. Kütüphanenin harici bağımlılığı
-yoktur.
+| Ne yapmak istiyorum? | Kullanabilecekleriniz |
+| --- | --- |
+| Test veya üretim portalına giriş yapmak | `Login`, `LoginWithTestUser`, `Logout` |
+| Fatura, müstahsil makbuzu veya serbest meslek makbuzu taslağı oluşturmak | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
+| Portalın atadığı ETTN'yi almak | Oluşturma yöntemleri, ETTN'yi otomatik olarak çözümledikten sonra `*entity.CreatedDocument` döndürür |
+| Ağa hiç dokunmadan belgeleri hesaplamak ve doğrulamak | `Validate`, `ComputeTotals`, `PortalPayload` |
+| Taslakları ve oluşturulan belgeleri listelemek | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
+| Adıma düzenlenen belgeleri listelemek | `ListIncomingDocuments`, `ListIncomingExternal` |
+| Bir belgeyi ayrıntılı okumak | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
+| Portalın işlediği HTML'i görüntülemek | `GetDocumentHTML` |
+| Resmi ZIP paketini veya PDF'yi indirmek | `DownloadDocument`, `GetDownloadURL` |
+| Bir taslağı silmek | `DeleteDrafts`, `CancelDraft` |
+| Kullanıcı bilgilerini okumak/güncellemek ve alıcı sorgulamak | `GetUser`, `UpdateUser`, `SaveUser`, `LookupRecipient` |
+| İptal/itiraz talepleri oluşturmak, listelemek ve yanıtlamak | `CreateCancellation`, `CreateObjectionRequest`, `CreateIncomingObjectionRequest`, `RespondToDisputeRequest`, `ListDisputeRequests` |
+| Belgeleri SMS veya HSM ile imzalamak | `GetSMSPhone`, `SendSMSCode`, `SignDrafts`, `SignDraftsWithHSM` |
+| Henüz yardımcısı olmayan bilinen bir portal komutunu göndermek | `Dispatch` |
+| İstekleri ve yeniden denemeleri gözlemlemek | `WithLogger`, `APIError.CallID`, `APIError.Attempts` |
+
+## Bilerek yapmadığı şeyler
+
+Dürüstlük önemlidir, o yüzden madalyonun diğer yüzü de burada:
+
+- HTML'den **PDF üretmez**. Portal bize HTML, ZIP ve PDF verir; biz de bunları
+  olduğu gibi size geri veririz.
+- Protobuf API'lerini **uygulamaz**.
+- Portal komutlarını veya sayfa adlarını **tahmin etmez**. Yerleşik her şey
+  doğrulanmış portal davranışına dayanır; bunun dışındakiler için var olduğunu
+  bildiğiniz bir komut ve sayfa adıyla `Dispatch` kullanın.
+- Portalın iş kurallarını **gizlemez**. Portal "hayır" dediğinde, size ne
+  olduğunu anlatan tiplenmiş bir hata alırsınız.
+
+## Başlamadan önce üç küçük kelime
+
+Bu kütüphaneyi kullanmak için e-fatura uzmanı olmanıza gerek yok. Her yerde
+karşınıza çıkan birkaç terim şöyle:
+
+| Terim | Sade dille anlamı |
+| --- | --- |
+| **ETTN** | Portalın bir belgeye verdiği benzersiz kimlik. UUID'ye benzer bir dizedir. Onu portal oluşturur; biz göndermeyiz. |
+| **VKN / TCKN** | Türk vergi numaraları: VKN 10 haneli, TCKN 11 hanelidir. Kütüphane yalnızca rakam içerdiklerini ve doğru uzunlukta olduklarını kontrol eder. |
+| **kuruş** | Bir Türk lirasının yüzde biri. Tüm para hesapları tam sayı kuruşla yapılır; böylece kayan nokta yuvarlaması yüzünden asla bir kuruş kaybetmeyiz. |
+| **Onaylanmadı / Onaylandı** | "Onaylanmadı" (taslak) ve "onaylandı" (imzalanmış). Taslaklar silinebilir; onaylanmış belgeler silinemez. |
+| **Müstahsil makbuzu** | Bir üreticiye (örneğin bir çiftçiye) düzenlenen makbuz. Ödenecek tutarı hesaplamak için kesintiler toplamdan düşülür. |
+| **Serbest meslek makbuzu (SMM)** | Bir serbest çalışanın/uzmanın düzenlediği makbuz. Stopaj ve KDV kuralları faturalardan farklıdır. |
+| **belgeTip** | Portalın indirmeler için kullandığı belge türü alanı: `FATURA`, `MÜSTAHSİL MAKBUZU` veya `SERBEST MESLEK MAKBUZU`. Yanlış olanı kullanmak boş bir yanıt verir. |
+| **Hata kodu: 4** | Portalın "şu an meşgulüm, sonra tekrar dene" yanıtı. Bunu `ErrPortalBusy` olarak sunuyoruz. |
+
+## Başlamadan önce
+
+**Go 1.24 veya daha yeni** bir sürüme ihtiyacınız var. Hepsi bu — kütüphanenin
+harici bağımlılığı yok.
 
 ```bash
 go get github.com/ugurkorkmaz/fatura
@@ -76,16 +97,22 @@ import (
 )
 ```
 
-## Hızlı başlangıç
+Test portalı `https://earsivportaltest.efatura.gov.tr` adresinde, canlı portal
+ise `https://earsivportal.efatura.gov.tr` adresindedir. Test portalıyla başlayın;
+daha sonra `NewTestClient` yerine `NewClient` kullanarak geçiş yapabilirsiniz.
 
-Aşağıdaki örnek test portalına bağlanır, bir fatura taslağı oluşturur,
-ETTN'sini çözer, ayrıntıları okur, HTML'i getirir ve ZIP paketini indirir:
+## Beş dakikada ilk faturanız
+
+Test portalında gerçek bir taslak oluşturalım ve her adımı birlikte gezelim.
+Test portalı arada bir "meşgul" diye yanıt verirse endişelenmeyin — onu nasıl
+tanıyacağınızı da göstereceğiz.
 
 ```go
 package main
 
 import (
     "context"
+    "errors"
     "fmt"
     "log"
     "time"
@@ -98,13 +125,15 @@ import (
 func main() {
     ctx := context.Background()
 
-    // Test portal:
+    // Test portal. For production use fatura.NewClient(...) instead.
     client := fatura.NewTestClient(fatura.WithTimeout(30 * time.Second))
-    // Production portal: fatura.NewClient(fatura.WithTimeout(30 * time.Second))
 
-    if err := client.Login(ctx, "username", "password"); err != nil {
+    // Allocate a test user and log in. In production use client.Login(...).
+    username, _, err := client.LoginWithTestUser(ctx)
+    if err != nil {
         log.Fatalf("login failed: %v", err)
     }
+    fmt.Println("Logged in as:", username)
     defer func() { _ = client.Logout(ctx) }()
 
     now := time.Now()
@@ -127,12 +156,19 @@ func main() {
             UnitPrice: 500,
             VATRate:   20,
         }},
-        Note: "Example invoice",
+        Note: "My first invoice with fatura",
     })
     if err != nil {
+        switch {
+        case errors.Is(err, fatura.ErrPortalBusy):
+            log.Println("The test portal is busy right now; try again in a little while.")
+        case errors.Is(err, fatura.ErrAmbiguousResult):
+            log.Println("The draft may have been created, but its ETTN could not be resolved uniquely. Check ListDrafts before retrying.")
+        }
         log.Fatalf("could not create invoice: %v", err)
     }
-    fmt.Printf("ETTN: %s, number: %s, date: %s, status: %s\n",
+
+    fmt.Printf("Created: ettn=%s number=%s date=%s status=%s\n",
         created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
     detail, err := client.GetInvoice(ctx, created.Ettn)
@@ -155,11 +191,29 @@ func main() {
     if err != nil {
         log.Fatal(err)
     }
-    fmt.Println("ZIP bytes:", len(zipBytes))
+    fmt.Println("Downloaded ZIP bytes:", len(zipBytes))
 }
 ```
 
-## Oturum, ortam ve istemci
+Az önce ne oldu?
+
+1. `LoginWithTestUser` test portalından geçici bir kullanıcı istedi ve giriş
+   yaptı. Test portalında şifre her zaman `"1"`'dir.
+2. `CreateInvoice` faturayı doğruladı, tüm tutarları hesapladı, günün
+   taslaklarının öncesi ve sonrası anlık görüntüsünü aldı, oluşturma isteğini
+   gönderdi ve yeni taslağı anlık görüntü farkında buldu. Portal ETTN'yi
+   döndürmese bile ETTN'yi böyle biliyor.
+3. `GetInvoice` ayrıntıyı geri okudu ve bize tiplenmiş Go yapıları verdi.
+4. `GetDocumentHTML` portalın işlediği HTML'i döndürdü.
+5. `DownloadDocument` resmi ZIP paketinin baytlarını döndürdü.
+
+> **Nazik bir uyarı:** test portalı birçok kişi tarafından paylaşılır ve bazen
+> oluşturma isteklerine `Hata kodu: 4` ("portal meşgul") yanıtı verebilir. Bu
+> sizin hatanız değil. Kütüphanemiz bunu `ErrPortalBusy` olarak bildirir; biraz
+> bekleyip daha sonra tekrar deneyin. Canlı olarak nelerin doğrulandığını görmek
+> için [Doğrulama durumu](docs/verification.md) sayfasına bakın.
+
+## İstemciyi tanıyalım
 
 ### İstemci oluşturma
 
@@ -171,51 +225,58 @@ prod := fatura.NewClient(
     fatura.WithUserAgent("my-app/1.0"),
 )
 
-// Test: https://earsivportaltest.efatura.gov.tr
+// Test portal: https://earsivportaltest.efatura.gov.tr
 test := fatura.NewTestClient(
     fatura.WithTimeout(30 * time.Second),
 )
 ```
 
-Kullanılabilir seçenekler:
+Tüm seçenekler isteğe bağlıdır; varsayılanlar mantıklıdır. Ayar yapabileceğiniz
+noktalar şunlar:
 
-| Seçenek | Açıklama |
+| Seçenek | Ne yapar |
 | --- | --- |
-| `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Ortamı seçer (`NewClient`; `NewTestClient` zaten testi seçer). |
-| `WithTimeout(d time.Duration)` | İstek başına zaman aşımı. |
-| `WithRetry(attempts int, backoff time.Duration)` | Yalnızca salt okunur istekler için ağ hataları/HTTP 5xx yanıtlarında yeniden deneme sayısı ve başlangıç bekleme süresi (varsayılan: 3 deneme, 500 ms, her seferinde iki katına çıkar). |
-| `WithBusyRetry(attempts int, backoff time.Duration)` | Salt okunur istekler için portal yoğunluk hatalarında (`ErrPortalBusy`, varsayılan: 1 deneme / devre dışı) isteğe bağlı yeniden deneme ilkesi. Değişiklik işlemleri hiçbir zaman yeniden denenmez. |
-| `WithLogger(Logger)` | Güvenli istek/yeniden deneme üst verileri için isteğe bağlı yapılandırılmış günlükleyici; belirteçler, kimlik bilgileri, gövdeler ve yükler hiçbir zaman günlüklenmez. |
-| `WithHTTPClient(*http.Client)` | Özel bir HTTP istemcisi (proxy, TLS, taşıma) sağlar. |
-| `WithBaseURL(string)` | Portalın temel URL'sini değiştirir; test sunucuları ve `httptest` için kullanışlıdır. |
-| `WithUserAgent(string)` | İstek `User-Agent` değeri (varsayılan: tarayıcı benzeri `DefaultUserAgent`). |
+| `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | `NewClient` kullanırken ortamı seçer. |
+| `WithTimeout(d)` | Her HTTP isteği için zaman aşımını ayarlar. Varsayılan: 30 saniye. |
+| `WithRetry(attempts, backoff)` | Salt okunur istekleri ağ hatalarında ve HTTP 5xx yanıtlarında yeniden dener. Varsayılan: 3 deneme, 500 ms başlangıç beklemesi, her seferinde iki katına çıkar. |
+| `WithBusyRetry(attempts, backoff)` | Portal `ErrPortalBusy` (`Hata kodu: 4`) döndürdüğünde salt okunur istekleri isteğe bağlı olarak yeniden dener. Varsayılan: devre dışı (1 deneme). Değişiklik işlemleri asla yeniden denenmez. |
+| `WithLogger(logger)` | İstekler ve yeniden denemeler için güvenli yapılandırılmış olaylar alır. |
+| `WithHTTPClient(httpClient)` | Kendi `*http.Client` örneğinizi getirmenize izin verir (proxy, TLS, özel taşıma). |
+| `WithBaseURL(url)` | Portalın temel URL'sini değiştirir; testler ve `httptest` için harikadır. |
+| `WithUserAgent(ua)` | `User-Agent` başlığını değiştirir. Varsayılan: tarayıcı benzeri `DefaultUserAgent`. |
 
-İstemci eşzamanlı kullanıma güvenlidir; belirteç bir kilit altında saklanır. Her
-ağ yöntemi ilk argüman olarak `context.Context` alır.
+İstemci eşzamanlı kullanıma güvenlidir. Her ağ yöntemi ilk argüman olarak
+`context.Context` alır; böylece istekleri iptal edebilir veya tüm bir işlemin
+etrafına bir son tarih koyabilirsiniz (örneğin oluşturma dizisi birkaç istek
+yapar, dolayısıyla dışarıdan bir context zaman aşımı iyi bir fikirdir).
 
-### Yeniden deneme ilkesi
+### Günlükleme ve yeniden denemeler
 
-- Salt okunur istekler (`Login`, `GetTestCredentials`, listeleme, ayrıntı
-  okuma, HTML işleme, kullanıcı/alıcı sorgulama, talep listeleme, telefon
-  sorgulama ve belge indirme) ağ hatalarında ve HTTP 5xx yanıtlarında üstel
-  geri çekilmeyle yeniden denenir.
-- Değişiklik işlemleri (oluşturma, silme, imzalama, itiraz oluşturma/yanıtlama)
-  yinelenen yasal belgeleri önlemek için yeniden deneme ayarından bağımsız
-  olarak her zaman en fazla bir kez gönderilir.
-- HTTP 200 ile dönen portal iş hataları (örneğin yoğunluk hatası
-  `Hata kodu: 4`) varsayılan olarak yeniden denenmez;
-  `errors.Is(err, fatura.ErrPortalBusy)` ile sınıflandırılır ve ne zaman yeniden
-  deneneceğine çağıran karar verir. Salt okunur komutlar `WithBusyRetry` ile bu
-  hatayı yeniden denemeyi seçebilir; değişiklik işlemleri bu ayarı yok sayar ve
-  her zaman en fazla bir kez gönderilir.
-- Açık oturum zaman aşımı metinleri `ErrSessionExpired` döndürür ve yerel
-  belirteci temizler. Belirsiz `"Bu işlem için yetkiniz yok"` mesajı zararsız
-  bir `getUserMenu` sorgusuyla doğrulanır: sağlıklı bir belirteç özgün izin
-  hatasını korur; aynı şekilde başarısız olan belirteç ise temizlenir ve
-  `ErrSessionExpired` olarak bildirilir.
-- URL'lerdeki oturum belirteçleri, günlüklere sızmamaları için ağ hata
-  mesajlarında maskelenir.
-- Dispatch hataları istek bağıntı kimliğini `APIError.CallID` içinde sunar.
+İstemcinin kendi günlüklerinizde neler yaptığını görmek istiyorsanız bir
+`LoggerFunc` geçirin:
+
+```go
+client := fatura.NewClient(fatura.WithLogger(fatura.LoggerFunc(func(entry fatura.LogEntry) {
+    log.Printf("level=%s event=%s op=%s attempt=%d status=%d duration=%s callid=%s err=%s",
+        entry.Level, entry.Event, entry.Op, entry.Attempt, entry.StatusCode,
+        entry.Duration, entry.CallID, entry.Error)
+})))
+```
+
+Günlük kayıtları yöntemi, yolu (sorgu dizesi olmadan), komutu/sayfayı, deneme
+numarasını, HTTP durumunu, süreyi, mevcutsa bağıntı kimliğini ve gizlenmiş bir
+hatayı içerir. Kimlik bilgileri, belirteçler, istek gövdeleri ve belge yükleri
+asla günlüklenmez.
+
+Faturalama yasal bir iş olduğu için yeniden deneme davranışı bilinçli olarak
+temkinlidir:
+
+- **Salt okunur istekler** geçici ağ hatalarında ve HTTP 5xx yanıtlarında
+  yeniden denenebilir. `WithBusyRetry`, portalın yoğunluk yanıtı için isteğe
+  bağlı bir yeniden deneme ekler.
+- **Değişiklik işlemleri** (oluşturma, silme, imzalama, iptal/itiraz talebi
+  oluşturma/yanıtlama) her zaman en fazla bir kez gönderilir. Bir oluşturma
+  isteğini iki kez göndermek iki gerçek fatura üretebilir — kimse bunu istemez.
 
 ### Giriş ve çıkış
 
@@ -227,12 +288,12 @@ if err := client.Login(ctx, "username", "password"); err != nil {
 defer func() { _ = client.Logout(ctx) }()
 ```
 
-- Test ortamı `assoscmd=login`; üretim ortamı `assoscmd=anologin` kullanır.
-- Başarısız bir giriş, önceki yerel belirteci temizler; böylece eski oturum
-  yanlışlıkla kullanılamaz.
-- `Logout`, uzak çıkış başarısız olsa bile yerel belirteci temizler.
+Test portalında `assoscmd=login`, üretim ortamında ise `assoscmd=anologin`
+kullanılır. Giriş başarısız olursa eski yerel belirteç temizlenir; böylece
+yanlışlıkla yanlış hesapla çalışmaya devam edemezsiniz. `Logout`, uzak çıkış
+çağrısı başarısız olsa bile yerel belirteci temizler.
 
-Bir test portalı kullanıcısı tahsis edip onunla giriş yapmak için:
+Test portalının sizin için bir kullanıcı seçmesini istiyorsanız:
 
 ```go
 client := fatura.NewTestClient()
@@ -240,21 +301,19 @@ username, password, err := client.LoginWithTestUser(ctx)
 if err != nil {
     log.Fatal(err)
 }
-// Optional lower-level flow:
-// username, password, err := client.GetTestCredentials(ctx)
+// username is the allocated test user; password is always "1".
+// If you prefer to do the two steps yourself:
+// username, password, err = client.GetTestCredentials(ctx)
 // err = client.Login(ctx, username, password)
 ```
 
-`GetTestCredentials` yalnızca test ortamında çalışır; üretim ortamında ağ
-isteği yapmadan hata döndürür.
+`LoginWithTestUser` ve `GetTestCredentials` yalnızca test ortamında çalışır;
+üretim ortamında ağa hiç çağrı yapmadan hata döndürürler.
 
-### Oturum süresinin dolması ve belirteç
+### Oturumun süresi dolduğunda
 
-Portal oturumun süresinin dolduğunu bildirdiğinde hata `ErrSessionExpired` ile
-eşleşir ve yerel belirteç temizlenir. Portal hem süresi dolmuş belirteçler hem
-de gerçek izin redleri için aynı `"Bu işlem için yetkiniz yok"` mesajını
-kullandığından, istemci karar vermeden önce `getUserMenu` sorgusu yapar;
-ilgisiz bir sorgu hatası (ağ/5xx) geçerli belirteci olduğu gibi bırakır:
+Bazen portal bize oturumun bittiğini söyler. İstemci yerel belirteci temizler ve
+hata `ErrSessionExpired` ile eşleşir:
 
 ```go
 _, err := client.GetUser(ctx)
@@ -263,18 +322,39 @@ if errors.Is(err, fatura.ErrSessionExpired) {
 }
 ```
 
-Belirteç olmadan yapılan ağ çağrıları `fatura.ErrNotLoggedIn` döndürür.
+Portal hem süresi dolmuş bir belirteç hem de gerçek bir izin reddi için aynı
+`"Bu işlem için yetkiniz yok"` mesajını kullanır. Tahmin yürütmemek için istemci
+zararsız bir `getUserMenu` isteği yapar:
+
+- Bu sorgu başarılı olursa belirteciniz sağlıklıdır ve özgün izin hatasını
+  alırsınız.
+- Sorgu aynı izin mesajıyla başarısız olursa belirteç süresi dolmuş kabul
+  edilir, temizlenir ve hata `ErrSessionExpired` ile eşleşir.
+- Sorgu ilgisiz bir nedenle başarısız olursa (ağ, geçici kesinti), canlı
+  belirteciniz güvende tutulur.
+
+### Belirtecinizi güvende tutmak
+
+- Belirteçler yalnızca bellekte yaşar; kütüphane onları asla diske yazmaz.
+- Ağ hata URL'lerindeki belirteçler, hatalar döndürülmeden/günlüklenmeden önce
+  maskelenir.
+- `GetDownloadURL`, sorgu dizesinde **canlı belirtecinizi içeren** bir URL
+  döndürür. O URL'ye bir sır gibi davranın: günlüklere yazmayın, herkese açık
+  yerlere yapıştırmayın veya geçmiş/Referer yoluyla sızabileceği bir tarayıcıya
+  koymayın.
+- İndirmeyi istemcinin yapmasını ve belirteç taşıyan hataların otomatik olarak
+  gizlenmesini istiyorsanız `DownloadDocument` kullanın.
 
 ## Faturalar
 
-### Temel fatura taslağı
+### Basit bir fatura
 
-Yalnızca alıcı ve en az bir kalem satırı zorunludur. Boş tarih/saat alanları
-bugüne ve geçerli saate varsayılan olur; para birimi `TRY`, fatura türü
-`SATIS` olur.
+Yalnızca alıcı ve en az bir kalem satırı zorunludur. Tarihi boş bırakırsanız
+bugün kullanılır; saati boş bırakırsanız geçerli saat kullanılır. Para birimi
+varsayılan olarak `TRY`, fatura türü ise `SATIS` olur.
 
 ```go
-created, err := client.CreateInvoice(ctx, &entity.Invoice{
+invoice := &entity.Invoice{
     Buyer: entity.Buyer{
         TaxOrIdentityNumber: "1111111111", // VKN (10 digits) or TCKN (11 digits)
         Title:               "EXAMPLE SOFTWARE INC.",
@@ -287,23 +367,18 @@ created, err := client.CreateInvoice(ctx, &entity.Invoice{
         UnitPrice: 1000,
         VATRate:   20,
     }},
-})
+}
+
+created, err := client.CreateInvoice(ctx, invoice)
 if err != nil {
-    var ambiguous *fatura.AmbiguousResultError
-    if errors.As(err, &ambiguous) {
-        // The document may exist; do not create it again. Inspect:
-        log.Printf("ambiguous result, candidates: %d", len(ambiguous.Candidates))
-    }
     log.Fatal(err)
 }
-fmt.Printf("created: ettn=%s number=%s date=%s status=%s\n",
-    created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
+fmt.Printf("ETTN: %s, number: %s\n", created.Ettn, created.DocumentNumber)
 ```
 
-`CreateInvoice` / `CreateProducerReceipt` / `CreateSelfEmployedReceipt`,
-`CreateDraft` için tiplenmiş kısayollardır. `CreateDraft`,
-`entity.Invoice`, `entity.ProducerReceipt` ve `entity.SelfEmployedReceipt`
-türlerinin işaretçi veya değer biçimlerini kabul eder ve
+`CreateInvoice`, `CreateProducerReceipt` ve `CreateSelfEmployedReceipt`,
+`CreateDraft` etrafındaki tiplenmiş kısayollardır. `CreateDraft` üç belge
+modelinin tümü için işaretçi veya değer kabul eder ve her zaman
 `*entity.CreatedDocument` döndürür:
 
 ```go
@@ -313,22 +388,35 @@ created, err = client.CreateDraft(ctx, producerReceipt)     // *entity.ProducerR
 created, err = client.CreateDraft(ctx, selfEmployedReceipt) // *entity.SelfEmployedReceipt
 ```
 
-> Portal ETTN'yi atar ve istemcinin sağladığı ETTN/UUID'yi reddeder; bu nedenle
-> oluşturma modelleri ETTN/UUID alanları içermez. Kütüphane oluşturmadan önce
-> ve sonra taslak listesinin anlık görüntüsünü alır ve yeni satırı küme farkıyla
-> çözer; `CreatedDocument` içinde `Ettn`, `DocumentNumber`, `Date` ve
-> `ApprovalStatus` döndürür.
->
-> Aynı `Client` üzerinden eşzamanlı oluşturmalar sıraya alınır. Fark tek bir
-> satıra indirgenemezse (örneğin liste nihayetinde tutarlı hale geliyorsa veya
-> başka bir süreç aynı anda belge oluşturduysa), hata `ErrAmbiguousResult` ile
-> eşleşir ve `Candidates` taşıyan bir `*fatura.AmbiguousResultError` olur. Bu
-> durumda belge büyük ihtimalle vardır: **yeniden oluşturmayın**; `Candidates`
-> öğelerini inceleyin veya `ListDrafts` çağırın.
+### ETTN çözümlemesi nasıl çalışır (ve neden endişelenmenize gerek yok)
+
+Portal bizden ETTN kabul etmez ve oluşturma yanıtında ETTN döndürmez. ETTN'yi
+sessizce atar ve bizden onu daha sonra bulmamızı bekler.
+
+Bu yüzden `CreateDraft` şunu yapar:
+
+1. Günün taslaklarının bir anlık görüntüsünü alır.
+2. Oluşturma isteğini gönderir.
+3. Günün taslaklarının bir anlık görüntüsünü daha alır.
+4. Ortaya çıkan yeni satırlara bakar ve bunları alıcının vergi/kimlik numarası,
+   tarih ve adıyla daraltır.
+5. Eşleşen satırı `Ettn`, `DocumentNumber`, `Date` ve `ApprovalStatus`
+   alanlarıyla birlikte `entity.CreatedDocument` olarak döndürür.
+
+Portal listeyi güncellemekte yavaş kalırsa veya başka bir süreç aynı anda belge
+oluşturursa, yeni satır benzersiz olarak tanımlanamayabilir. Bu durumda
+`*fatura.AmbiguousResultError` alırsınız (`errors.Is(err, fatura.ErrAmbiguousResult)`).
+Belge **muhtemelen vardır** — körü körüne yeniden oluşturmayın.
+`ambiguous.Candidates` içine bakın veya `ListDrafts` çağırıp karar verin.
+
+Aynı `Client` üzerinden yapılan eşzamanlı oluşturma çağrıları birbirine
+karışmasın diye sıraya alınır. Farklı süreçler/istemciler ayrı bir konudur; aynı
+portal hesabına karşı birden fazla çalışan çalıştırıyorsanız oluşturma işlerini
+kendiniz sıraya alın (veya oluşturma için tek bir çalışan kullanın).
 
 ### Kalem satırları: indirim, KDV ve ek vergi
 
-Kalem başına hesaplama sırası:
+Her bir kalem satırı için hesaplama şu sırayla yapılır:
 
 1. Brüt = `Quantity × UnitPrice`
 2. İndirim = Brüt × `DiscountRate` (0–100)
@@ -336,7 +424,10 @@ Kalem başına hesaplama sırası:
 4. KDV = Net × `VATRate` (0–100)
 5. Ek vergi = Net × `AdditionalTaxRate` (0–100)
 
-Her adım tam sayı kuruş cinsinden ayrı ayrı yuvarlanır.
+Her adım ayrı ayrı tam sayı kuruşa yuvarlanır. Küçük bir örnek: miktar `4`,
+birim fiyat `500`, indirim `%10`, KDV `%20`, ek vergi `%5` için brüt `2000.00`,
+indirim `200.00`, net `1800.00`, KDV `360.00`, ek vergi `90.00` ve genel toplam
+`2250.00` olur.
 
 ```go
 LineItems: []entity.InvoiceItem{
@@ -360,11 +451,16 @@ LineItems: []entity.InvoiceItem{
 }
 ```
 
+Birim kodları UN/ECE Tavsiye 20'den gelir. Yaygın olanlardan birkaçı: `C62`
+(adet), `KGM` (kilogram), `LTR` (litre), `HUR` (saat), `DAY` (gün).
+`entity/enum/unit` paketi, dize yerine sabit tercih edenler için yardımcılar
+içerir.
+
 ### Alıcı, adres ve iletişim bilgileri
 
-Tüzel kişiler için `Title`, bireyler için `FirstName`/`LastName` kullanın; en
-az biri zorunludur. Adres ve iletişim alanları isteğe bağlıdır; ülke
-belirtilmezse `"Türkiye"` gönderilir.
+Şirket için `Title`, kişi için `FirstName`/`LastName` kullanın. Bunlardan en az
+biri boş olmamalıdır. Adres ve iletişim alanları isteğe bağlıdır; ülke boşsa
+`"Türkiye"` gönderilir.
 
 ```go
 Buyer: entity.Buyer{
@@ -394,7 +490,7 @@ Buyer: entity.Buyer{
 
 ### Yabancı para birimli fatura
 
-TRY dışındaki para birimleri pozitif bir kur gerektirir:
+Para birimi `TRY` değilse pozitif bir kur sağlamalısınız:
 
 ```go
 rate := 37.42
@@ -415,11 +511,12 @@ invoice := &entity.Invoice{
 }
 ```
 
-### Sipariş, irsaliye, POS fişi ve özel matrah
+### Sipariş, irsaliye, POS fişi ve özel matrah alanları
 
-`OrderDate`, `WaybillDate` veya `Receipt.Date` boş olduğunda boş dize
-gönderilir (bugüne geri dönülmez). Boş fiş saati/türü tek bir boşluk olarak
-gönderilir.
+Bunlar, ihtiyaç duyan faturalar için isteğe bağlı eklerdir. Boş
+sipariş/irsaliye/fiş tarihleri boş dize olarak gönderilir — sessizce bugüne
+dönüşmezler. Boş fiş saati/türü tek bir boşluk olarak gönderilir, çünkü portal
+bunu bekler.
 
 ```go
 invoice := &entity.Invoice{
@@ -447,11 +544,12 @@ invoice := &entity.Invoice{
 }
 ```
 
-### Toplamları geçersiz kılma
+### Toplamları geçersiz kılma (yalnızca gerçekten gerektiğinde)
 
-Toplamlar varsayılan olarak kalem satırlarından hesaplanır. Kısmi bir toplam
-kümesini geçersiz kılmak için `Invoice.Totals` sağlayın; tutarlılık denklemleri
-doğrulanır ve bir kuruşluk uyuşmazlık bile reddedilir:
+Normalde toplamlar satırlardan hesaplanır. Bazılarını geçersiz kılmanız
+gerekiyorsa `invoice.Totals` sağlayın. İstemci denklemlerin hâlâ geçerli
+olduğunu kontrol eder; bir kuruşluk uyuşmazlık bile portala bir şey
+gönderilmeden önce reddedilir:
 
 ```go
 payable := 240.0
@@ -464,20 +562,20 @@ invoice := &entity.Invoice{
 }
 ```
 
-Doğrulanan denklemler:
+Sağlanması gereken denklemler:
 
 - `TaxBase = LineTotal − TotalDiscount`
 - `TotalTaxes = CalculatedVAT + AdditionalTaxes`
 - `GrandTotal = TaxBase + TotalTaxes`
 - `PayableAmount = GrandTotal`
 
-Tolerans `1e-6`'dır. Tutarsız bir geçersiz kılma, herhangi bir istek
-gönderilmeden önce `*entity.ValidationError` döndürür.
+Tolerans `1e-6`'dır. Tutarsız bir geçersiz kılma, ağ isteği yapmadan
+`*entity.ValidationError` döndürür.
 
-### Yerel hesaplama ve doğrulama (çevrimdışı)
+### Göndermeden önce çevrimdışı denemeler
 
-Yükler ağ çağrısı yapmadan doğrudan hesaplanabilir, doğrulanabilir veya
-incelenebilir:
+Bir faturayı tamamen çevrimdışı doğrulayabilir ve hesaplayabilirsiniz — giriş
+yok, ağ yok, yan etki yok:
 
 ```go
 invoice := &entity.Invoice{
@@ -507,12 +605,13 @@ if err != nil {
 fmt.Printf("Portal line count: %d\n", len(payload["malHizmetTable"].([]any)))
 ```
 
-Tek bir satırı hesaplamak için `entity.ComputeLineItem(item)` kullanın.
+Tek bir satır için `entity.ComputeLineItem(item)` da kullanılabilir.
 
 ### Faturaları listeleme
 
-`ListDrafts` aralığı otomatik olarak 7 günlük parçalara böler. Varsayılan
-`HangiTipEArsiv` (`"5000/30000"`) yalnızca faturaları döndürür:
+`ListDrafts`, tarih aralığını otomatik olarak 7 günlük parçalara böler (portal
+çok büyük aralıklardan hoşlanmaz). Varsayılan tür olan `HangiTipEArsiv`
+(`"5000/30000"`) yalnızca faturaları döndürür:
 
 ```go
 start := time.Date(2026, 9, 1, 0, 0, 0, 0, time.Local)
@@ -527,8 +626,9 @@ for _, doc := range docs {
 }
 ```
 
-`HangiTipBuyuk` (`"Buyuk"`) bir tür filtresi değildir; fatura ve her iki makbuz
-türünü içeren bir üst kümedir. Filtrelemek için `WithDocumentType` kullanın:
+`HangiTipBuyuk` (`"Buyuk"`) bir belge türü filtresi değildir; faturaları ve her
+iki makbuz türünü içeren bir üst kümedir. Tek bir tür istiyorsanız
+`WithDocumentType` kullanın:
 
 ```go
 import "github.com/ugurkorkmaz/fatura/entity/enum/document"
@@ -546,29 +646,30 @@ smmDocs, err := client.ListDrafts(ctx, start, end,
 )
 ```
 
-`entity.Document` alanları:
+Her satır bir `entity.Document`'dır:
 
 | Alan | Anlamı |
 | --- | --- |
-| `Ettn` | Belge ETTN'si. |
+| `Ettn` | Belgenin ETTN'si. |
 | `DocumentNumber` | Portal `belgeNumarasi`. |
 | `BuyerTaxOrIdentityNumber` | Alıcı VKN/TCKN. |
-| `BuyerName` | Alıcı ünvanı/adı. Portal bunu müstahsil makbuzu satırlarında atlayabilir. |
+| `BuyerName` | Alıcı ünvanı/adı. Portal bunu müstahsil makbuzu satırlarında boş bırakabilir. |
 | `Date` | Normalleştirilmiş `dd/MM/yyyy` tarihi. |
 | `DocumentType` | `FATURA`, `MÜSTAHSİL MAKBUZU` veya `SERBEST MESLEK MAKBUZU` (varsayılan `FATURA`). |
 | `ApprovalStatus` | `Onaylandı`, `Onaylanmadı` vb. (varsayılan `Onaylanmadı`). |
-| `RawJSON()` | Silme ve imzalama istekleri için korunan özgün JSON satırı. |
+| `RawJSON()` | Silme/imzalama istekleri için korunan özgün portal JSON satırı. |
 
 ### Gelen belgeleri listeleme
 
-Mevcut kullanıcıya düzenlenen belgeler iki ayrı portal görünümünden gelir:
+Size düzenlenen belgeler iki farklı yerden gelebilir ve portalın bunlar için iki
+ayrı listesi vardır:
 
 ```go
-// Documents issued through the portal itself ("Adıma Kesilen Belgeler").
+// Documents issued through the portal itself.
 incoming, err := client.ListIncomingDocuments(ctx, start, end)
 
-// Documents issued through an external integrator ("Portal Harici Adıma
-// Düzenlenen Belgeler"). All filters are optional; empty values mean no filter.
+// Documents issued through an external integrator.
+// All filters are optional; empty strings mean "no filter".
 external, err := client.ListIncomingExternal(ctx, start, end, fatura.IncomingExternalFilters{
     SellerTaxOrIdentityNumber: "9999999999",
     DocumentType:              "FATURA",
@@ -579,12 +680,16 @@ for _, doc := range external {
 }
 ```
 
+`ListIncomingExternal` satırları satıcının kimliğini ve entegratörün kendi
+fatura numarasını taşır; çünkü o listede her zaman alıcı sizsiniz.
+
 ### Fatura ayrıntılarını okuma
 
 `GetInvoice` tiplenmiş bir `entity.InvoiceDetail` döndürür. Satır tutarları
-portal oranlarından güvenli biçimde yeniden hesaplanır; belge toplamları
-**portal yanıtından tercih edilir** ve bir alan eksikse hesaplanan değerlere
-geri dönülür. Türkçe ondalık biçimi (`"1.234,56"`) desteklenir.
+portal oranlarından güvenle yeniden hesaplanır; belge toplamları **portalın
+kendi yanıtından tercih edilir** ve yalnızca portal bir alanı atladığında
+hesaplanan değerlere geri dönülür. Türkçe ondalık biçimi (`"1.234,56"`) sizin
+için ayrıştırılır.
 
 ```go
 detail, err := client.GetInvoice(ctx, ettn)
@@ -604,11 +709,11 @@ for _, line := range detail.LineItems {
 }
 fmt.Println("Totals:", detail.Totals)
 
-// Raw response retains fields not mapped into the detail:
+// Raw response keeps fields not mapped into the detail:
 fmt.Println("Portal invoice type:", detail.Raw["faturaTipi"])
 ```
 
-Ham JSON erişimi için `GetDocument` kullanın:
+Ham JSON'u istiyorsanız `GetDocument` tam size göre:
 
 ```go
 raw, err := client.GetDocument(ctx, ettn) // default: document.Invoice
@@ -618,25 +723,26 @@ raw, err = client.GetDocument(ctx, ettn, document.SelfEmployedReceipt)
 
 ### HTML görünümü
 
-`GetDocumentHTML`, portalın işlediği HTML'i olduğu gibi döndürür; kütüphane
-HTML'i PDF'e dönüştürmez. Faturalar ve müstahsil makbuzları için çalışır:
+`GetDocumentHTML`, portalın işlediği HTML'i tam olduğu gibi döndürür; kütüphane
+HTML'i PDF'e çevirmez. Faturalar ve müstahsil makbuzları için çalışır:
 
 ```go
 html, err := client.GetDocumentHTML(ctx, ettn, fatura.ApprovalApproved)
 // or fatura.ApprovalNotApproved
 ```
 
-Serbest meslek makbuzları HTML işlemede portalda bir Java istisnası tetikler.
-Bu durumda hata, `errors.Is(err, fatura.ErrPortalDefect)` değeri true olan bir
-`*fatura.APIError`'dır ve mesaj hatalı ETTN ile SMM portal kusuru arasındaki
-belirsizliği açıklar ve çalışan alternatiflere işaret eder. Bkz.
+Serbest meslek makbuzları portalın HTML görünümünde bir Java istisnası tetikler.
+Bu bir portal kusurudur, sizin hatanız değil. Hata
+`errors.Is(err, fatura.ErrPortalDefect)` ile eşleşir ve mesaj olası iki nedeni
+(yanlış ETTN veya bir SMM belgesi) ve bunun etrafından nasıl dolaşılacağını
+açıklar. Bkz.
 [Serbest meslek makbuzları](#serbest-meslek-makbuzları).
 
 ### Belgeleri indirme
 
-`DownloadDocument`, belge türüne bağlı olarak farklı biçimler döndürür:
+Portal, belge türüne göre farklı biçimler döndürür:
 
-| Belge türü | `document.Type` | `belgeTip` | Yanıt biçimi |
+| Belge türü | `document.Type` | `belgeTip` | Ne alırsınız |
 | --- | --- | --- | --- |
 | Fatura | `document.Invoice` (varsayılan) | `FATURA` | ZIP (`PK`) |
 | Müstahsil makbuzu | `document.ProducerReceipt` | `MÜSTAHSİL MAKBUZU` | ZIP (`PK`) |
@@ -656,8 +762,8 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-Aynı indirme URL'sini ağ isteği yapmadan (tarayıcı veya harici indirici için)
-oluşturmak için:
+Tarayıcıya veya başka bir indiriciye vermek üzere bir URL'ye ihtiyacınız varsa
+`GetDownloadURL` kullanın. Ağ isteği yapmaz:
 
 ```go
 downloadURL, err := client.GetDownloadURL(
@@ -665,24 +771,24 @@ downloadURL, err := client.GetDownloadURL(
 )
 ```
 
-> Güvenlik uyarısı: döndürülen URL sorgu dizesinde etkin oturum belirtecini
-> içerir. Günlüklere yazmayın veya paylaşmayın.
+> **Güvenlik uyarısı:** döndürülen URL etkin oturum belirtecinizi içerir. Onu
+> gizli tutun; günlüklere yazmayın veya paylaşmayın.
 
-Önemli ayrıntılar:
+İndirmeler hakkında bilmeye değer şeyler:
 
-- Portal her belge için yanıltıcı bir `Content-Type: application/json` gönderir;
-  kütüphane bunu yok sayar ve sihirli baytları (`PK`, `%PDF`) inceler.
-- Yanlış `belgeTip` **boş gövdeli HTTP 200** döndürür. Ortaya çıkan hata mesajı
-  olası nedenleri listeler: uyuşmayan belge türü, yanlış ETTN veya yanlış onay
-  durumu.
-- HTTP 200 JSON hata zarfları `*APIError` olur.
-- Kütüphane ham bayt döndürür; arşivleri açmaz veya PDF üretmez.
+- Portal her belge için `Content-Type: application/json` gönderir — ZIP'ler ve
+  PDF'ler için bile. Buna aldırmayın; kütüphane sihirli baytlara (`PK`, `%PDF`)
+  bakar.
+- Yanlış `belgeTip` **boş gövdeli HTTP 200** döndürür. Hata mesajı belge
+  türünün, ETTN'nin veya onay durumunun yanlış olabileceğini açıklar.
+- HTTP 200 JSON hata gövdeleri `*APIError` olur.
+- Kütüphane ham baytları döndürür; arşivleri açmaz veya PDF üretmez.
 
 ### Taslakları silme
 
-Portal yalnızca ETTN'yi değil, liste satırının tamamını bekler. `ListDrafts`
-satırlarını doğrudan `DeleteDrafts` öğesine geçirin. Yalnızca `Onaylanmadı`
-taslaklara izin verilir:
+Portal yalnızca ETTN'yi değil, liste satırının tamamını bekler; bu yüzden
+`ListDrafts` satırlarını doğrudan `DeleteDrafts`'e geçirin. Yalnızca
+`Onaylanmadı` taslaklar silinebilir:
 
 ```go
 day := time.Now()
@@ -705,12 +811,12 @@ if len(targets) > 0 {
 }
 ```
 
-`DeleteDrafts` portalın başarı cümlesini ve silinen sayıyı doğrular. Test
-portalı bazı belgeler için `"Silinirken bir sorun oluştu."` döndürebilir; bu
-`*APIError` olarak döndürülür. Silme işleminden sonra listeyi yeniden kontrol
-edin.
+`DeleteDrafts` portalın başarı cümlesini ve silinen sayıyı kontrol eder. Test
+portalı silme konusunda biraz huysuz olabilir ve `"Silinirken bir sorun oluştu."`
+döndürebilir; bunu `*APIError` olarak alırsınız. İşlemden sonra listeyi her
+zaman yeniden kontrol edin.
 
-ETTN'yi zaten biliyorsanız `CancelDraft` sizin için özeti getirir:
+ETTN'yi zaten biliyorsanız `CancelDraft` özet satırını sizin için bulur:
 
 ```go
 if err := client.CancelDraft(ctx, ettn, "Wrong transaction"); err != nil {
@@ -723,19 +829,19 @@ err := client.CancelDraft(ctx, ettn, "Wrong transaction", time.Now().AddDate(0, 
 
 ## Müstahsil makbuzları
 
-`entity.ProducerReceipt` bir müstahsil makbuzunu modeller. Portal karşı taraf
+`entity.ProducerReceipt` bir müstahsil makbuzu içindir. Portal karşı taraf
 alanlarını `aliciAdi`/`aliciSoyadi` olarak adlandırır; ünvan alanı yoktur. Ad
-veya soyadından en az biri zorunludur.
+veya soyaddan en az biri doldurulmalıdır.
 
 ```go
 receipt := &entity.ProducerReceipt{
-    DocumentNumber: "MM-2026-001", // portal assigns if empty
+    DocumentNumber: "MM-2026-001", // portal assigns it if empty
     Date:           "05/09/2026",  // today if empty
     Time:           "10:00:00",    // current time if empty
     City:           "Konya",
     Website:        "https://production.example.test",
     Note:           "September purchase",
-    DeliveryDate:   "", // defaults to document date
+    DeliveryDate:   "", // defaults to the document date
     Producer: entity.Producer{
         TaxOrIdentityNumber: "11111111111",
         FirstName:           "Ayşe",
@@ -762,15 +868,19 @@ if err != nil {
 fmt.Println("Producer receipt ETTN:", created.Ettn)
 ```
 
-### Müstahsil makbuzu hesaplamaları
+### Hesap, sade bir dille
 
 - Satır tutarı = `Quantity × UnitPrice`.
-- Dört kesintinin her biri **tam satır tutarı** üzerinden hesaplanır ve ayrı
-  ayrı yuvarlanır; oranlar 0–100 arasındadır.
-- `vergilerDahilToplamTutar` satır toplamına eşittir (kesintiler eklenmez).
-- `odenecekTutar = lineTotal − totalTaxes` (kesintiler çıkarılır).
-- Kütüphane satır tutarlarını ve dört kesinti tutarının tamamını hesaplar;
-  makbuzlarda toplam geçersiz kılma yoktur.
+- Dört kesintinin her biri **tam satır tutarı** üzerinden hesaplanır ve ayrı ayrı
+  yuvarlanır. Oranlar 0 ile 100 arasında yüzdelik değerlerdir.
+- `vergilerDahilToplamTutar` satır toplamına eşittir — kesintiler eklenmez.
+- `odenecekTutar = lineTotal − totalTaxes` — kesintiler üreticinin alacağı
+  tutardan düşülür.
+- Makbuzlarda toplam geçersiz kılma yoktur; aritmetik için doğruluk kaynağı
+  kütüphanedir.
+
+Yukarıdaki örnek için: satır toplamı `1200.00`, toplam kesintiler `54.00`,
+ödenecek tutar `1146.00`.
 
 Çevrimdışı hesaplama:
 
@@ -784,7 +894,8 @@ fmt.Println("Gross:", totals.LineTotal, "Deductions:", totals.TotalTaxes, "Payab
 
 ### Müstahsil makbuzlarını listeleme ve okuma
 
-Ayrı bir listeleme komutu yoktur; `Buyuk` listesini filtreleyin:
+Müstahsil makbuzları için ayrı bir listeleme komutu yoktur; `Buyuk` listesini
+filtreleyin:
 
 ```go
 docs, err := client.ListDrafts(ctx, start, end,
@@ -793,7 +904,7 @@ docs, err := client.ListDrafts(ctx, start, end,
 )
 ```
 
-Ayrıntı tutarları yeniden hesaplanmaz; portalın sakladığı değerler döndürülür:
+Okurken tutarlar **yeniden hesaplanmaz**; portalın sakladığı kayıt döndürülür:
 
 ```go
 detail, err := client.GetProducerReceipt(ctx, ettn)
@@ -803,7 +914,7 @@ if err != nil {
 fmt.Println("Number:", detail.DocumentNumber)
 fmt.Println("Producer:", detail.Producer.FirstName, detail.Producer.LastName)
 fmt.Println("Delivery date:", detail.DeliveryDate)
-fmt.Println("Note:", detail.Note) // one trailing \n added by the portal is stripped
+fmt.Println("Note:", detail.Note) // one trailing \n added by portal is stripped
 fmt.Println("Gross:", detail.Totals.LineTotal)
 fmt.Println("Withholding:", detail.Totals.TaxAmounts.IncomeTaxWithholding)
 fmt.Println("Pasture fund:", detail.Totals.TaxAmounts.PastureFund)
@@ -813,12 +924,12 @@ fmt.Println("Total deductions:", detail.Totals.TotalTaxes)
 fmt.Println("Payable:", detail.Totals.PayableAmount)
 ```
 
-Portal belge düzeyinde asimetrik vergi toplamı alanları kullanır:
+Portal, belge düzeyindeki vergi toplamları için asimetrik alan adları kullanır:
 `hesaplananv0003`, `hesaplananv9040`, `hesaplananv8001` ve
-`hesaplananvSGK_PRIMTutari`. Kütüphane bunları sizin için eşler; ham yanıt
+`hesaplananvSGK_PRIMTutari`. Bunları sizin için eşliyoruz; ham yanıt
 `detail.Raw` içinde korunur.
 
-ZIP indirme:
+ZIP paketini indirmek için:
 
 ```go
 zipBytes, err := client.DownloadDocument(
@@ -828,9 +939,9 @@ zipBytes, err := client.DownloadDocument(
 
 ## Serbest meslek makbuzları
 
-`entity.SelfEmployedReceipt` bir serbest meslek makbuzunu modeller. Ödeyen taraf
-bir tüzel kişi (`Title`) veya bir birey (`FirstName`/`LastName`) olabilir; en az
-biri zorunludur.
+`entity.SelfEmployedReceipt` bir serbest meslek makbuzu içindir. Ödeyen bir
+şirket (`Title`) veya bir kişi (`FirstName`/`LastName`) olabilir; en az biri
+zorunludur.
 
 ```go
 receipt := &entity.SelfEmployedReceipt{
@@ -866,18 +977,20 @@ if err != nil {
 fmt.Println("Self-employed receipt ETTN:", created.Ettn)
 ```
 
-### SMM hesaplama zinciri
+### Hesaplama zinciri, yumuşak bir dille
+
+Bunun birkaç adımı var, gelin birlikte yürüyelim:
 
 - Stopaj = brüt ücret × stopaj oranı
 - Net ücret = brüt ücret − stopaj
-- KDV = **brüt ücret** × KDV oranı (net ücret değil)
+- KDV = **brüt ücret** × KDV oranı (net ücret değil — bu önemli!)
 - KDV stopajı = KDV × KDV stopaj oranı
 - Tahsil edilen KDV = KDV − KDV stopajı
 - Net alınan = net ücret + tahsil edilen KDV
 
-Yukarıdaki örnek satır için: brüt `10,000.00`, stopaj `2,000.00`, net ücret
-`8,000.00`, KDV `2,000.00`, KDV stopajı `1,000.00`, tahsil edilen KDV
-`1,000.00`, net alınan `9,000.00`.
+Örnek satır için: brüt `10,000.00`, stopaj `2,000.00`, net ücret `8,000.00`,
+KDV `2,000.00`, KDV stopajı `1,000.00`, tahsil edilen KDV `1,000.00`, net
+alınan `9,000.00`.
 
 `netUcret` ve `netAlinan` portala her zaman gönderilir; portal bunları
 hesaplamaz. Toplam geçersiz kılma yoktur.
@@ -927,11 +1040,11 @@ for _, line := range detail.LineItems {
 }
 ```
 
-SMM ayrıntılarında **satır** türevi tutarlar oranlardan yeniden hesaplanır
-(portal türevi tutarları döndürmez); **belge** toplamları portalın sakladığı
-kayıttan gelir.
+SMM ayrıntılarında **satır** tutarları oranlardan yeniden hesaplanır (portal
+türetilmiş satır tutarlarını döndürmez); **belge** toplamları ise portalın
+sakladığı kayıttan gelir.
 
-Resmi PDF'i doğrudan indirin:
+Resmi PDF indirmesi doğrudan ve basittir:
 
 ```go
 pdfBytes, err := client.DownloadDocument(
@@ -939,7 +1052,7 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-SMM HTML işleme portalda bozuktur:
+SMM HTML işleme portal tarafında bozuktur. Bu olduğunda:
 
 ```go
 html, err := client.GetDocumentHTML(ctx, smmEttn, fatura.ApprovalApproved)
@@ -947,18 +1060,19 @@ if errors.Is(err, fatura.ErrPortalDefect) {
     var apiErr *fatura.APIError
     errors.As(err, &apiErr)
     fmt.Println("Portal message:", apiErr.PortalMessage) // "String index out of range: 4"
-    // Verify the ETTN first. If the document is an SMM:
+    // Verify the ETTN first. If it really is an SMM:
     // - data: client.GetSelfEmployedReceipt(ctx, smmEttn)
     // - official PDF: DownloadDocument(..., document.SelfEmployedReceipt)
 }
 ```
 
-Bu Java istisnasının iki olası nedeni vardır: yanlış/eksik ETTN veya bir SMM
-belgesi. Hata mesajı bu belirsizliği ve çalışan alternatifleri açıklar.
+Bu Java istisnası yanlış/eksik bir ETTN **veya** bir SMM belgesi anlamına
+gelebilir. Hata mesajı iki olasılığı da ve çalışan alternatifleri adım adım
+gösterir.
 
-## Kullanıcı ve alıcı sorgulama
+## Kullanıcı ve alıcı işlemleri
 
-### Kullanıcı bilgileri
+### Kullanıcı bilgilerini okuma
 
 ```go
 user, err := client.GetUser(ctx)
@@ -966,9 +1080,17 @@ if err != nil {
     log.Fatal(err)
 }
 fmt.Println(user.VknTckn, user.Unvan, user.Ad, user.Soyad)
+```
 
-// Safe partial update: reads the current record, merges changes, preserves
-// the read-only VknTckn, then saves the complete model.
+### Kullanıcı bilgilerini güvenle güncelleme
+
+Portalın kaydetme komutu, gönderdiğiniz her şeyle kaydın tamamını değiştirir.
+Kısmen doldurulmuş bir `entity.User` göndermek, dokunmak istemediğiniz alanları
+yanlışlıkla temizleyebilir. `UpdateUser` bu yüzden vardır:
+
+```go
+// Reads the current record, applies your changes, keeps VknTckn read-only,
+// and saves the complete merged model.
 updated, err := client.UpdateUser(ctx, func(user *entity.User) {
     user.TelNo = "02161234567"
     user.EPostaAdresi = "accounting@example.test"
@@ -979,10 +1101,10 @@ if err != nil {
 fmt.Println(updated.TelNo, updated.EPostaAdresi)
 ```
 
-`SaveUser` tam kullanıcı modelini gönderir ve kısmi bir yapıda boş olan alanları
-temizleyebilir; okuma-birleştirme-yazma yapan `UpdateUser` tercih edilmelidir.
-Geri çağırmada açıkça `""` olarak ayarlanan alanlar bilinçli olarak temizlenir
-ve `VknTckn` her zaman portaldaki mevcut kayıttan korunur.
+Gerçekten eksiksiz bir kullanıcı modeliniz olduğunda `SaveUser` hâlâ
+kullanılabilir. `UpdateUser`'ı tercih edin; geri çağırmada bir alanı `""` olarak
+ayarlarsanız o alanı bilerek temizlemiş olursunuz ve `VknTckn` her zaman
+portaldaki mevcut kayıttan korunur.
 
 ### VKN/TCKN ile alıcı sorgulama
 
@@ -995,12 +1117,13 @@ fmt.Println(info.Unvan, info.Adi, info.Soyadi, info.VergiDairesi)
 ```
 
 Kayıt yoksa portal alanları boş bir `entity.RecipientInfo` döndürebilir. Hem
-`adi`/`soyadi` hem de `ad`/`soyad` takma adları ayrıştırılır.
+`adi`/`soyadi` hem de `ad`/`soyad` takma adları anlaşılır.
 
-## Fatura iptali ve itiraz talepleri
+## İptal ve itirazlar
 
-Oluşturma talepleri yalnızca onaylanmış belgeler için ve portal iş kuralları izin
-verdiğinde çalışır; portal redleri `*APIError` döndürür.
+Bu talepler yalnızca portalın iş kuralları izin verdiğinde çalışır (örneğin
+belge onaylanmış olmalıdır). Portal hayır derse tiplenmiş bir `*APIError`
+alırsınız.
 
 ### İptal talebi
 
@@ -1014,8 +1137,8 @@ if err := client.CreateCancellationRequest(
 }
 ```
 
-Varsayılanlar `Onaylandı` ve `FATURA`'dır. Onay durumunu veya belge türünü
-geçersiz kılmak için:
+Varsayılanlar onay durumu `Onaylandı` ve belge türü `FATURA`'dır. Başka
+değerlere ihtiyacınız varsa:
 
 ```go
 err := client.CreateCancellation(ctx, fatura.CancellationRequestInput{
@@ -1041,13 +1164,13 @@ err := client.CreateObjectionRequest(ctx, fatura.ObjectionRequest{
 })
 ```
 
-`ReferenceDocumentDate` `dd/MM/yyyy` olarak gönderilir. `Ettn`,
-`ReferenceDocumentID`, tarih ve `Explanation` zorunludur; eksik alanların
-tamamı `*entity.ValidationError` içinde toplanır.
+Referans tarihi `dd/MM/yyyy` olarak gönderilir. `Ettn`, `ReferenceDocumentID`,
+tarih ve `Explanation` zorunludur; eksik alanların tamamı
+`*entity.ValidationError` içinde toplanır.
 
 ### Size düzenlenen bir belgeye itiraz
 
-Bu varyant farklı bir portal sayfasını hedefler ve dört ek alan gerektirir:
+Bu varyant farklı bir portal sayfası kullanır ve dört ek alan gerektirir:
 
 ```go
 err := client.CreateIncomingObjectionRequest(ctx, fatura.IncomingObjectionRequest{
@@ -1065,7 +1188,7 @@ err := client.CreateIncomingObjectionRequest(ctx, fatura.IncomingObjectionReques
 })
 ```
 
-### Gelen bir talebe yanıt verme
+### Gelen bir talebi yanıtlama
 
 ```go
 // Accept
@@ -1074,7 +1197,7 @@ err := client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
     Answer:    entity.DisputeAnswerAccept, // "1"
 })
 
-// Reject — reason required
+// Reject — a reason is required
 err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
     DisputeID:       "1002",
     Answer:          entity.DisputeAnswerReject, // "2"
@@ -1083,7 +1206,7 @@ err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
 ```
 
 `entity.DisputeAnswerAccept`, `entity.DisputeAnswerReject` ve
-`entity.DisputeStatusCreated` gibi sabitler `entity` paketinde bulunur.
+`entity.DisputeStatusCreated` gibi sabitler `entity` paketinde yaşar.
 
 ### Talepleri listeleme
 
@@ -1107,9 +1230,9 @@ for _, req := range requests {
 - `Status`: `0` oluşturuldu, `1` kabul edildi, `2` reddedildi, `3` iptal
   edildi.
 - `Method`: yalnızca itiraz talepleri için doldurulur.
-- Eksik alanlar güvenli biçimde varsayılana döner (`FATURA`, `"0"`, `""`).
+- Eksik alanlar güvenli varsayılanlar alır (`FATURA`, `"0"`, `""`).
 
-Ham JSON satırları için `ListRequests` kullanın:
+Ham JSON satırlarına ihtiyacınız varsa `ListRequests` hâlâ onları döndürür:
 
 ```go
 raw, err := client.ListRequests(ctx, start, end)
@@ -1117,8 +1240,9 @@ raw, err := client.ListRequests(ctx, start, end)
 
 ## SMS ve HSM ile imzalama
 
-Akış üç adımdan oluşur: kayıtlı telefonu sorgulamak (isteğe bağlı), SMS kodunu
-göndermek ve belgeleri imzalamak için kodu doğrulamak.
+SMS ile imzalama üç küçük adımdan oluşur: kayıtlı telefonu bulun (isteğe
+bağlı), portaldan kod göndermesini isteyin, ardından kodu doğrulayıp belgeleri
+imzalayın.
 
 ```go
 phone, err := client.GetSMSPhone(ctx)
@@ -1148,12 +1272,14 @@ if err := client.SignDraftsWithHSM(ctx, docs); err != nil {
 }
 ```
 
-> Test ortamı SMS/HSM imzalama komutlarını `"Bu işlem için yetkiniz yok"` ile
-> reddedebilir. Bu kalıcı bir izin kısıtlamasıdır.
+> Test ortamında SMS/HSM imzalama komutları `"Bu işlem için yetkiniz yok"` ile
+> reddedilebilir. Bu süresi dolmuş bir oturum değil, kalıcı bir izin
+> kısıtlamasıdır.
 
-## Genel komut gönderimi
+## Kaçış kapısı: Dispatch
 
-Kütüphane yöntemi bulunmayan bilinen bir portal komutu için `Dispatch` kullanın:
+Henüz bir kütüphane yardımcısı olmayan bir portal komutu ve sayfa adı
+biliyorsanız `Dispatch` onu doğrudan gönderir:
 
 ```go
 data, err := client.Dispatch(ctx, "COMMAND_NAME", "PAGE_NAME", map[string]any{
@@ -1165,36 +1291,23 @@ if err != nil {
 fmt.Println(string(data))
 ```
 
-- Nil yük `{}` gönderir; `json.RawMessage`, geçerli JSON metni, yapılar ve
+Akılda tutulması gereken birkaç şey:
+
+- `nil` yük `{}` gönderir. `json.RawMessage`, geçerli JSON metni, yapılar ve
   eşlemeler kabul edilir.
-- `pageName` portal tarafından doğrulanır; yanlış sayfa
-  `"Bu işlem için yetkiniz yok"` döndürür.
-- Bilinmeyen komutlar için düz dize yanıtları hata işaretlerine göre
-  değerlendirilir; HTML/XML gövdeleri veya 500 karakterden uzun dizeler belge
-  gövdesi olarak kabul edilir ve taranmaz.
-- Kütüphane doğrulanmamış komut veya sayfa adları içermez.
+- Portal `pageName` değerini doğrular; yanlış ekranı kullanmak
+  `"Bu işlem için yetkiniz yok"` yanıtı verir.
+- Bilinmeyen komutlarda düz dize yanıtları hata işaretlerine karşı kontrol
+  edilir; HTML/XML gövdeleri veya 500 karakterden uzun dizeler belge gövdesi
+  sayılır ve atlanır.
+- Kütüphane komut uydurmaz. `Dispatch`'i yalnızca doğruladığınız komutlar ve
+  sayfa adlarıyla kullanın.
 
-## Gözlemlenebilirlik ve günlükleme
+## Hatalar: ne ters gitti ve ne yapmalı
 
-HTTP denemeleri, yeniden denemeler ve portal meşgul yeniden denemeleri için
-güvenli yapılandırılmış olaylar almak üzere `WithLogger` kullanın:
-
-```go
-client := fatura.NewClient(fatura.WithLogger(fatura.LoggerFunc(func(entry fatura.LogEntry) {
-    log.Printf("level=%s event=%s op=%s attempt=%d status=%d duration=%s callid=%s err=%s",
-        entry.Level, entry.Event, entry.Op, entry.Attempt, entry.StatusCode,
-        entry.Duration, entry.CallID, entry.Error)
-})))
-```
-
-Günlük kayıtları yöntem, yol (sorgu dizesi olmadan), komut/sayfa, deneme
-numarası, durum kodu, süre, mevcutsa bağıntı kimliği ve gizlenmiş bir hata
-içerir. Kimlik bilgileri, oturum belirteçleri, istek gövdeleri ve belge yükleri
-hiçbir zaman dahil edilmez.
-
-## Hata yönetimi
-
-Portal hataları HTTP 200 ile gelebilir. Kütüphane `*fatura.APIError` döndürür:
+Buradaki hatalardan korkmayın — size tam olarak ne olduğunu anlatmak için
+vardırlar. Portal hataları HTTP 200 ile gelebilir; bu yüzden her zaman zarfı
+inceler ve `*fatura.APIError` döndürürüz:
 
 ```go
 var apiErr *fatura.APIError
@@ -1210,19 +1323,24 @@ if errors.As(err, &apiErr) {
 }
 ```
 
-- `Code`, portal mesajındaki `Hata kodu: ...` deseninden ayrıştırılır.
-- Süresi dolmuş oturumlar için `ErrSessionExpired`, belirteç yoksa
-  `ErrNotLoggedIn`, portal HTML kusurları için `ErrPortalDefect`, desteklenmeyen
-  taslak modelleri için `ErrUnsupportedModel`, oluşturulan bir belgenin ETTN'si
-  benzersiz olarak çözülemediğinde `ErrAmbiguousResult` ve portal yoğunluk/hız
-  sınırı yanıtı (`Hata kodu: 4`, `Kind == "portal-busy"`) için `ErrPortalBusy`
-  döndürülür.
-- `APIError.Attempts`, başarısız istek için kaç deneme yapıldığını bildirir
-  (yeniden denenmediyse 1).
-- Ağ hataları, zaman aşımları ve beklenmeyen HTTP durumları `*fatura.APIError`
-  içine sarılır (`Err` nedeni tutar).
-- Doğrulama hataları tüm sorunlarla birlikte `Issues` içinde (`Path` +
-  `Message`) `*entity.ValidationError` döndürür:
+Özel hataların kısa haritası:
+
+| Kontrol | Anlamı | Ne yapmalı |
+| --- | --- | --- |
+| `errors.Is(err, fatura.ErrNotLoggedIn)` | Hiç belirteç yok | `Login` çağırın |
+| `errors.Is(err, fatura.ErrSessionExpired)` | Portal oturumu bitti (sorguyla doğrulandı) | Yeniden giriş yapın |
+| `errors.Is(err, fatura.ErrPortalBusy)` | Portal hız sınırlıyor (`Hata kodu: 4`) | Bekleyip sonra tekrar deneyin; değişiklik işlemleri otomatik yeniden denenmez |
+| `errors.Is(err, fatura.ErrAmbiguousResult)` | Taslak muhtemelen var, ETTN benzersiz değil | `Candidates` / `ListDrafts` içine bakın; körü körüne yeniden oluşturmayın |
+| `errors.Is(err, fatura.ErrPortalDefect)` | Portal HTML kusuru (genellikle SMM) | Ayrıntı/PDF indirmeyi kullanın |
+| `errors.Is(err, fatura.ErrUnsupportedModel)` | `CreateDraft` bilinmeyen bir model aldı | Üç entity modelinden birini geçin |
+| `*entity.ValidationError` | Girdiniz yerel doğrulamadan geçemedi | `Issues` alanını okuyup düzeltin |
+
+`APIError.Code`, portalın `Hata kodu: ...` metninden ayrıştırılır.
+`APIError.Attempts`, başarısız istek için kaç deneme yapıldığını söyler
+(yeniden denenmediyse 1). Portal desteğiyle konuşurken veya günlüklerde arama
+yaparken `APIError.CallID` işe yarar.
+
+Doğrulama hataları tüm sorunları tek seferde içerir:
 
 ```go
 var verr *entity.ValidationError
@@ -1233,53 +1351,60 @@ if errors.As(err, &verr) {
 }
 ```
 
-## Tarih, saat ve para kuralları
+Ağ hataları, zaman aşımları ve beklenmeyen HTTP durumları da `*fatura.APIError`
+içine sarılır (`Err` altta yatan nedeni tutar) ve URL'lerdeki belirteç değerleri
+gizlenir.
+
+## Tarihler, saatler ve para
 
 ### Tarih ve saat
 
-- Girdi tarihleri `dd/MM/yyyy`, `dd-MM-yyyy` veya `yyyy-MM-dd` biçimlerini kabul
-  eder (ISO için yalnızca tarih kısmı kullanılır ve sondaki saat yok sayılır).
-- Boş belge tarihi bugüne varsayılan olur.
-- Sipariş, irsaliye ve fiş tarihleri atlandığında boş dize olarak gönderilir
-  (bugüne varsayılan olmaz).
-- Saat `HH:mm:ss` olmalıdır; boşsa geçerli saate varsayılan olur.
+- Girdi tarihleri `dd/MM/yyyy`, `dd-MM-yyyy` veya `yyyy-MM-dd` olabilir (ISO
+  için yalnızca tarih kısmı kullanılır; sonrasındaki her şey yok sayılır).
+- Boş belge tarihi bugün anlamına gelir.
+- Sipariş, irsaliye ve fiş tarihleri atlandığında boş dize olarak gönderilir —
+  bugüne varsayılan olmazlar.
+- Saat `HH:mm:ss` olmalıdır; boşsa geçerli saat kullanılır.
 - Listeleme yöntemleri `time.Time` alır ve takvim gününe göre karşılaştırır.
 - Portal liste tarihleri (`belgeTarihi`, `dd-MM-yyyy`) `dd/MM/yyyy` biçimine
   normalleştirilir.
 
 ### Para
 
-- Tüm hesaplamalar tam sayı **kuruş** (küçük birim) kullanır.
+Bu, kütüphanenin en önemli parçalarından biri, o yüzden ekstra özen görüyor:
+
+- Tüm hesaplar tam sayı **kuruş** (küçük birim) ile yapılır.
 - `0.615 × 100 = 61.499999999999996` gibi kayan nokta gürültüsü 15 anlamlı
-  basamağa temizlenir; yarım kuruş değerleri sıfırdan uzağa yuvarlanır
-  (`0.615 → 62 kuruş`).
+  basamağa temizlenir, ardından yarım kuruşluk değerler sıfırdan uzağa
+  yuvarlanır (`0.615 → 62 kuruş`).
 - Portala gönderilen değerler her zaman iki ondalıklı, nokta ayraçlı dizelerdir
   (`"120.00"`).
-- Türkçe ondalık biçimindeki portal yanıtları (`"1.234,56"`) da ayrıştırılır.
-- Negatif olmayan tutar/oran doğrulamaları herhangi bir ağ çağrısından önce
-  çalışır.
+- Portal yanıtlarındaki Türkçe ondalık biçimi (`"1.234,56"`) anlaşılır.
+- Tutar/oran doğrulaması herhangi bir ağ çağrısından önce çalışır.
 
-Özet:
+Küçük bir özet:
 
-| Belge | Satır | Belge toplamları |
+| Belge | Satır hesabı | Belge toplamları |
 | --- | --- | --- |
 | Fatura | Brüt = adet × fiyat; indirim = brüt × oran; net = brüt − indirim; KDV = net × oran; ek vergi = net × oran | Tüm alanlar satır değerlerinin kuruş toplamlarıdır; `PayableAmount = GrandTotal` |
 | Müstahsil makbuzu | Tutar = adet × fiyat; dört kesintinin her biri tam tutar × kendi oranı üzerinden (ayrı ayrı yuvarlanır) | `GrandTotal = LineTotal`; `PayableAmount = LineTotal − TotalTaxes` |
 | Serbest meslek makbuzu | Stopaj = brüt × oran; net ücret = brüt − stopaj; KDV = brüt × oran; KDV stopajı = KDV × oran; tahsil edilen = KDV − stopaj; net alınan = net ücret + tahsil edilen | Yedi alan satır değerlerinin ayrı kuruş toplamlarıdır |
 
-## Portal davranışı ve sınırlamalar
+## Portalın tuhaflıkları ve sınırlamaları
 
-- **Portal ETTN'yi atar:** Oluşturma yanıtları ETTN'yi içermez; kütüphane
-  önceki/sonraki taslak listelerini karşılaştırarak ETTN'yi çözer ve
-  `*entity.CreatedDocument` döndürür. Fark benzersiz değilse
-  `*fatura.AmbiguousResultError` döndürülür; belge var olabilir, bu yüzden
-  oluşturmayı yeniden denemeyin. Oluşturma istekleri otomatik olarak yeniden
-  denenmez.
+Portal harici bir sistemdir ve bazen şaşırtıcı davranır. Siz yaşamayın diye
+öğrendiklerimiz şunlar:
+
+- **Portal ETTN'yi atar:** Oluşturma yanıtları onu içermez; öncesi/sonrası
+  taslak listelerini karşılaştırarak onu çözer ve `*entity.CreatedDocument`
+  döndürürüz. Fark benzersiz değilse `*fatura.AmbiguousResultError` döndürülür;
+  belge var olabilir, bu yüzden oluşturmayı körü körüne tekrar denemeyin.
+  Oluşturma istekleri otomatik olarak yeniden denenmez.
 - **Komut/sayfa eşlemesi:** Her komut yalnızca kendi `pageName` değeriyle
   çalışır; eşlemeler `commands.go` içinde merkezileştirilmiştir.
 - **Listeleme:** Aralıklar 7 günlük parçalara bölünür. `5000/30000` yalnızca
-  faturaları döndürür; `Buyuk` fatura ve her iki makbuz türünü döndürür. Gelen
-  belge listeleme `hourlySearchInterval: "NONE"` gönderir.
+  faturaları döndürür; `Buyuk` faturaları ve her iki makbuz türünü döndürür.
+  Gelen belge listeleme `hourlySearchInterval: "NONE"` gönderir.
 - **Müstahsil makbuzu notu:** Portal `not` alanına `\n` ekler; okurken yalnızca
   bir sondaki `\n` kaldırılır.
 - **Müstahsil makbuzu vergi toplamları:** Dördüncü belge alanı
@@ -1287,31 +1412,34 @@ if errors.As(err, &verr) {
   `hesaplananv9040`, `hesaplananv8001`).
 - **Fatura okuma:** Belge toplamları portal yanıtından gelir; portalın ayrı bir
   alanı olmadığından `AdditionalTaxes` her zaman hesaplanır. Bozuk satır
-  değerleri okumayı başarısız kılmaz; güvenli biçimde sınırlandırılır.
+  değerleri okumayı başarısız kılmaz; güvenle sınırlandırılırlar.
 - **SMM HTML kusuru:** Portal SMM HTML'ini işlerken bir Java istisnası sızdırır;
   resmi PDF indirme yolu çalışır.
-- **İndirmeler:** Yanlış `belgeTip` sessizce boş gövde döndürür; kütüphane
-  tanılama hatası bildirir. `Content-Type` yanıltıcıdır.
+- **İndirmeler:** Yanlış bir `belgeTip` sessizce boş bir gövde döndürür;
+  kütüphane tanılama amaçlı bir hata bildirir. `Content-Type` yanıltıcıdır.
 - **Test portalı:** SMS/HSM imzalama izinleri reddedilebilir; silme
   `"Silinirken bir sorun oluştu."` döndürebilir; belge oluşturma `Hata kodu: 4`
-  ile hız sınırlanabilir. Bunlar portal davranışlarıdır ve hata olarak yüzeye
-  çıkarılır.
+  ile hız sınırlanabilir. Bunlar portalın davranışlarıdır ve hata olarak
+  yüzeye çıkarılır.
 - **Harici gelen belgeler:** `ListIncomingExternal`, `RG_ALICI_ENTEGRATOR`
   üzerinde `EARSIV_PORTAL_ENTEGRATOR_ADIMA_DUZENLENENLER_SORGULA` komutunu
   kullanır; filtreler boş dizelere, satırlardaki eksik belge türü/durumu
-  `FATURA` / `Onaylanmadı` değerlerine varsayılan olur.
+  `FATURA` / `Onaylanmadı` değerlerine varsayılan olur. Test portalı şu anda bu
+  komut için genel bir hata döndürür; satırları canlı doğrulamak için gerçek
+  entegratör verisi gerekir.
 - **Kapsam dışı:** protobuf, HTML'den PDF'e dönüştürme ve doğrulanmamış
   yerleşik komutlar (bilinen portal komutları için `Dispatch` kullanın).
 
 ## Doğrulama durumu
 
-Ayrıntılı canlı doğrulama kayıtları ve çalıştırma rehberi
+Gerçek portala karşı nelerin test edildiği konusunda şeffaf olmaya inanıyoruz.
+Ayrıntılı canlı doğrulama notları ve yazma testi çalıştırma rehberi
 [docs/verification.md](docs/verification.md) dosyasında tutulur.
 
-- Çevrimdışı birim testleri, yarış testleri, `go vet` ve CI `main` üzerinde
-  geçer.
+- Çevrimdışı birim testleri, yarış testleri, `go vet`, staticcheck, govulncheck,
+  fuzz tohum testleri ve CI `main` üzerinde geçer.
 - Test portalına karşı canlı salt okunur kontroller geçer (giriş, kullanıcı
-  bilgisi, listeleme, alıcı sorgulama, itiraz listeleme, izin reddi sorgusu).
+  bilgisi, listeleme, alıcı sorgulama, ihtilaf listeleme, izin reddi sorgusu).
 - Canlı yazma kontrolleri (fatura ve her iki makbuz türü: oluştur → ETTN
   çözümleme → ayrıntı → HTML → indirme) `FATURA_INTEGRATION_WRITE=1` arkasında
   uygulanmıştır, ancak test portalının geçici yoğunluk yanıtıyla
@@ -1319,7 +1447,9 @@ Ayrıntılı canlı doğrulama kayıtları ve çalıştırma rehberi
   bunları çalıştırın ve üretimde yazma akışlarına güvenmeden önce sonucu
   kaydedin.
 
-## Test ve geliştirme
+## Test ve katkı
+
+Testleri severiz. Geceleri rahat uyumamızı sağlayan şey onlardır.
 
 Çevrimdışı testler `httptest` ve `testdata/` fikstürlerini kullanır; ağ veya
 kimlik bilgisi gerekmez:
@@ -1341,8 +1471,8 @@ go test -fuzz=FuzzInvoiceDetailDecode ./entity -fuzztime=10s
 go test -fuzz=FuzzMarshalJP . -fuzztime=10s
 ```
 
-Statik analiz ve güvenlik açığı denetimi (CI tarafından kullanılan isteğe bağlı
-yerel araçlar):
+Statik analiz ve güvenlik açığı denetimi (CI'nın kullandığı isteğe bağlı yerel
+araçlar):
 
 ```bash
 go run honnef.co/go/tools/cmd/staticcheck@latest ./...
@@ -1350,14 +1480,14 @@ go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 
 Kullanışlı Make hedefleri: `make ci`, `make cover-check`, `make fuzz`,
-`make lint`, `make vuln` ve `make readme-check`. Haftalık zamanlanmış `Fuzz`
-iş akışı tüm fuzz hedeflerini 30'ar saniye çalıştırır; `CI` iş akışı ayrıca
+`make lint`, `make vuln` ve `make readme-check`. Haftalık zamanlanmış `Fuzz` iş
+akışı tüm fuzz hedeflerini 30'ar saniye çalıştırır; `CI` iş akışı ayrıca
 README/README.tr yapısal eşitliğini denetler.
 
-Canlı testler `integration` derleme etiketi arkasındadır ve `FATURA_TEST_USER` /
-`FATURA_TEST_PASS` gerektirir. Varsayılan olarak salt okunur akışları
-çalıştırırlar. Uçtan uca oluşturma/okuma/HTML/indirme testleri ayrıca
-`FATURA_INTEGRATION_WRITE=1` gerektirir:
+Canlı testler `integration` derleme etiketi arkasındadır ve
+`FATURA_TEST_USER` / `FATURA_TEST_PASS` gerektirir. Varsayılan olarak salt
+okunur akışları çalıştırırlar. Uçtan uca oluşturma/okuma/HTML/indirme testleri
+ayrıca `FATURA_INTEGRATION_WRITE=1` gerektirir:
 
 ```bash
 # Read-only live checks
@@ -1368,8 +1498,8 @@ FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
   go test -tags integration -run TestIntegration ./...
 ```
 
-Test portalı belge oluşturmayı `Hata kodu: 4` ile kısıtlayabilir; bu durumda
-daha sonra yeniden deneyin.
+Test portalı belge oluşturmayı `Hata kodu: 4` ile kısıtlayabilir; böyle bir
+durumda daha sonra yeniden deneyin.
 
 Manuel bir GitHub Actions iş akışı (`Live Integration`) bu kontrolleri
 `workflow_dispatch` ile de çalıştırabilir. `FATURA_TEST_USER` ve
@@ -1380,18 +1510,23 @@ bilgilerini kullanın, asla üretim kimlik bilgilerini kullanmayın.
 GitHub Actions CI Go 1.24.x ve kararlı sürümde çalışır; biçimlendirmeyi,
 derlemeyi, vet'i, `-coverpkg=./...` kullanan %85 kapsam eşiğiyle yarış
 testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
-`integration` etiketli testleri derler. Bir etiket
-itmesi (`v*`) sürüm iş akışını çalıştırır, eşleşen `CHANGELOG.md` girdisini
-doğrular ve yoksa bir GitHub sürümü oluşturur.
+`integration` etiketli testleri derler. Bir etiket itmesi (`v*`) sürüm iş
+akışını çalıştırır, eşleşen `CHANGELOG.md` girdisini doğrular ve yoksa bir
+GitHub sürümü oluşturur.
+
+Güvenlik notları [SECURITY.md](SECURITY.md) dosyasında yaşar. Katkı kuralları
+(İngilizce dil kuralı dahil) [CONTRIBUTING.md](CONTRIBUTING.md) dosyasında
+bulunur.
 
 ## Örnekler
 
-Çalıştırılabilir örnekler dahildir:
+İki çalıştırılabilir örnek dahildir:
 
-- [`examples/invoice`](examples/invoice): test/üretim portalına karşı giriş,
-  fatura oluşturma, ayrıntı okuma, HTML görünümü ve ZIP indirme.
-- [`examples/receipts`](examples/receipts): müstahsil ve serbest meslek makbuzu
-  yüklerinin çevrimdışı hesaplanması.
+- [`examples/invoice`](examples/invoice): test veya üretim portalına giriş
+  yapar, bir fatura oluşturur, ayrıntısını okur, HTML'i alır ve ZIP paketini
+  indirir.
+- [`examples/receipts`](examples/receipts): müstahsil makbuzu ve serbest meslek
+  makbuzu yüklerini tamamen çevrimdışı yazdırır.
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1400,3 +1535,55 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 # Offline payload calculation
 go run ./examples/receipts
 ```
+
+## Sıkça sorulan sorular
+
+**Kütüphaneyi denemek için üretim kimlik bilgilerine ihtiyacım var mı?**
+Hayır. `NewTestClient` ve `LoginWithTestUser` kullanın. Test portalı
+paylaşımlıdır ve meşgul olabilir, ama deneme yapmak için en güvenli yerdir.
+
+**Neden `entity.Invoice` yapısında ETTN yok?**
+Çünkü ETTN'yi portal atar ve istemcinin verdiği kimlikleri reddeder. Onu
+oluşturmadan sonra `entity.CreatedDocument` içinden alırsınız.
+
+**`CreateInvoice` `ErrAmbiguousResult` döndürürse ne olur?**
+Belge muhtemelen oluşturulmuştur, ancak portalın listesi yeni satırı benzersiz
+olarak seçmemize izin vermemiştir (örneğin liste yavaş güncellendiği için veya
+başka bir süreç aynı anda bir belge oluşturduğu için). Yeniden oluşturmayın;
+`Candidates` içine bakın veya `ListDrafts` çağırın.
+
+**Neden girdilerimde tutarlar `float64` ama siz tam sayı kuruştan
+bahsediyorsunuz?**
+Go'nun girdi yapıları kolaylık olsun diye `float64` kullanır, ancak her
+hesaplama dikkatli yuvarlamayla hemen tam sayı kuruşa dönüştürülür. Bu size hem
+kullanımı kolay girdiler hem de tam muhasebe aritmetiği verir.
+
+**Kütüphane PDF üretebilir mi?**
+Hayır ve bilerek değil. Portal bize resmi HTML, ZIP ve PDF çıktısı verir; biz de
+onları veririz. İstemcide üretilen sahte PDF'ler resmi belge olmaz.
+
+**Neden SMM HTML bir hata döndürüyor?**
+Bu bir portal hatasıdır. Veri için `GetSelfEmployedReceipt`, resmi PDF için
+`DownloadDocument(..., document.SelfEmployedReceipt)` kullanın.
+
+**Birden fazla goroutine/süreçten kullanabilir miyim?**
+`Client` eşzamanlı kullanıma güvenlidir. Aynı istemci üzerinden eşzamanlı
+oluşturmalar sıraya alınır. Tek bir portal hesabını paylaşan birden fazla süreç
+ETTN çözümlemesi sırasında yine yarışabilir, bu yüzden hesap başına tek bir
+oluşturma çalışanı tercih edin.
+
+**Kendi HTTP istemcimi, proxy'mi veya TLS ayarlarımı kullanabilir miyim?**
+Evet, `WithHTTPClient` geçin.
+
+**Ağa dokunmadan nasıl test ederim?**
+Kütüphanenin kendi testlerinde olduğu gibi `entity` yöntemlerini (`Validate`,
+`ComputeTotals`, `PortalPayload`) ve `WithBaseURL` ile `httptest` kullanın.
+
+## Teşekkürler
+
+Bu kütüphaneyi denediğiniz için teşekkür ederiz. Kafa karıştırıcı gelen bir şey
+olursa bu belgelerde de bir hata vardır — lütfen bir issue veya pull request
+açın. Umarız artık e-Arşiv belgesi düzenlemek biraz daha az göz korkutucu
+geliyordur.
+
+MIT Lisansı altında lisanslanmıştır. Bkz. [LICENSE](LICENSE).

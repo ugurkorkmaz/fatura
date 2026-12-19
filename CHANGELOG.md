@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.6] - 2026-12-19
+
+### Changed
+
+- Rewrote `README.md` and `README.tr.md` with a warmer, beginner-friendly tone,
+  plain-language explanations, a glossary, practical walkthroughs, error guide,
+  portal quirks, verification status, FAQ, and updated badges/links.
+
 ## [1.4.5] - 2026-12-19
 
 ### Added
