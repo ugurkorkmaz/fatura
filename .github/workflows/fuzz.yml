@@ -30,9 +30,10 @@ jobs:
           - pkg: .
             fuzz: FuzzValidateStringResponse
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.24.x'
+          cache: false
       - name: Fuzz ${{ matrix.fuzz }}
         run: go test ${{ matrix.pkg }} -run '^$' -fuzz '^${{ matrix.fuzz }}$' -fuzztime=30s

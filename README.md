@@ -1504,13 +1504,17 @@ Security notes live in [SECURITY.md](SECURITY.md). Contribution guidelines
 
 ## Examples
 
-Two runnable examples are included:
+Several runnable examples are included:
 
 - [`examples/invoice`](examples/invoice): logs in, creates an invoice, reads its
   detail, fetches HTML, and downloads the ZIP package against the test or
   production portal.
 - [`examples/receipts`](examples/receipts): prints producer receipt and
   self-employed receipt payloads entirely offline.
+- [`examples/logging`](examples/logging): shows structured request/retry logging
+  against the test portal without exposing tokens.
+- [`examples/incoming`](examples/incoming): lists the current month's incoming
+  portal and external integrator documents (read-only).
 
 ```bash
 # Invoice flow (creates a real draft in the portal)

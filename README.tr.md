@@ -1519,13 +1519,17 @@ bulunur.
 
 ## Örnekler
 
-İki çalıştırılabilir örnek dahildir:
+Birkaç çalıştırılabilir örnek dahildir:
 
 - [`examples/invoice`](examples/invoice): test veya üretim portalına giriş
   yapar, bir fatura oluşturur, ayrıntısını okur, HTML'i alır ve ZIP paketini
   indirir.
 - [`examples/receipts`](examples/receipts): müstahsil makbuzu ve serbest meslek
   makbuzu yüklerini tamamen çevrimdışı yazdırır.
+- [`examples/logging`](examples/logging): belirteçleri açığa çıkarmadan test
+  portalına karşı yapılandırılmış istek/yeniden deneme günlüklemesini gösterir.
+- [`examples/incoming`](examples/incoming): içinde bulunulan ayın portaldan ve
+  harici entegratörlerden gelen belgelerini listeler (salt okunur).
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
