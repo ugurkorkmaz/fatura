@@ -2,6 +2,29 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.4] - 2026-12-19
+
+### Added
+
+- `Makefile` targets for formatting, build, vet, race tests, coverage, lint,
+  vulnerability check, fuzzing, integration compilation, and README parity.
+- `scripts/check_readme_parity.py` and CI parity check for README files.
+- Scheduled weekly `Fuzz` GitHub Actions workflow.
+- `docs/verification.md` live verification status and runbook.
+- Read-only integration test for the permission-denial/token-health probe.
+- Additional unit tests raising combined coverage to over 85%.
+
+### Fixed
+
+- `redactRequestError` no longer loops indefinitely when masking a plain
+  (non-`url.Error`) error string containing `token=`.
+
+### Changed
+
+- CI coverage now uses `-coverpkg=./...` with an 85% threshold.
+- README files document Make targets, fuzz workflow, coverage threshold, and
+  verification runbook.
+
 ## [1.4.3] - 2026-12-19
 
 ### Added

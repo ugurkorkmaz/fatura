@@ -4,6 +4,7 @@ package fatura
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -238,4 +239,28 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func TestIntegrationPermissionProbePreservesToken(t *testing.T) {
+	client := integrationClient(t)
+	ctx := context.Background()
+	before := client.Token()
+	if before == "" {
+		t.Fatal("expected an active token after login")
+	}
+	smsPhone, err := client.GetSMSPhone(ctx)
+	if err != nil {
+		if errors.Is(err, ErrSessionExpired) {
+			t.Fatalf("permission probe incorrectly cleared live token: %v", err)
+		}
+		t.Logf("SMS phone query denied as expected on this environment: %v", err)
+	} else {
+		t.Logf("SMS phone query allowed: %q", smsPhone)
+	}
+	if client.Token() == "" {
+		t.Fatal("token was cleared after a permission-denied command")
+	}
+	if _, err := client.GetUser(ctx); err != nil {
+		t.Fatalf("token is not usable after permission probe: %v", err)
+	}
 }

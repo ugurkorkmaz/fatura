@@ -457,15 +457,24 @@ func redactRequestError(err error) error {
 	text := err.Error()
 	if strings.Contains(text, "token=") {
 		// Rough but safe masking for wrapped errors other than url.Error.
-		for strings.Contains(text, "token=") {
-			start := strings.Index(text, "token=") + len("token=")
-			end := start
-			for end < len(text) && text[end] != '&' && text[end] != ' ' && text[end] != '"' && text[end] != '\'' && text[end] != ')' {
+		var b strings.Builder
+		rest := text
+		for {
+			idx := strings.Index(rest, "token=")
+			if idx < 0 {
+				b.WriteString(rest)
+				break
+			}
+			b.WriteString(rest[:idx+len("token=")])
+			b.WriteString("***")
+			rest = rest[idx+len("token="):]
+			end := 0
+			for end < len(rest) && rest[end] != '&' && rest[end] != ' ' && rest[end] != '"' && rest[end] != '\'' && rest[end] != ')' {
 				end++
 			}
-			text = text[:start] + "***" + text[end:]
+			rest = rest[end:]
 		}
-		return errors.New(text)
+		return errors.New(b.String())
 	}
 	return err
 }
