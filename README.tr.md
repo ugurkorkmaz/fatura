@@ -1,5 +1,14 @@
 **🇬🇧 English README:** [README.md](README.md)
 
+[![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#test-ve-geliştirme)
+[![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
+[![Go Version](https://img.shields.io/github/go.mod/go-version/ugurkorkmaz/fatura)](go.mod)
+[![Latest Release](https://img.shields.io/github/v/release/ugurkorkmaz/fatura)](https://github.com/ugurkorkmaz/fatura/releases)
+[![License](https://img.shields.io/github/license/ugurkorkmaz/fatura)](LICENSE)
+[![Go Report Card](https://goreportcard.com/badge/github.com/ugurkorkmaz/fatura)](https://goreportcard.com/report/github.com/ugurkorkmaz/fatura)
+
 # fatura — GİB e-Arşiv Portal Go istemcisi
 
 `fatura`, Türkiye'nin GİB e-Arşiv Portalı için bağımlılıksız bir Go
