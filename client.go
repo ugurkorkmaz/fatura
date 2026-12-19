@@ -148,6 +148,16 @@ func WithUserAgent(userAgent string) Option {
 	}
 }
 
+// WithToken sets an existing portal session token on the new client so it can
+// continue a session without calling Login again (for example when another
+// process or worker manages authentication). Leading and trailing whitespace
+// is trimmed; an empty value leaves the client logged out.
+func WithToken(token string) Option {
+	return func(c *Client) {
+		c.setToken(strings.TrimSpace(token))
+	}
+}
+
 // Client is a GİB e-Arşiv Portal client. All its public methods take a
 // context.Context and are safe for concurrent use.
 type Client struct {
@@ -219,11 +229,26 @@ func NewTestClient(opts ...Option) *Client {
 	return NewClient(all...)
 }
 
-// Token returns the client's active session token.
+// Token returns the client's active session token. Treat the returned value
+// as a secret: it grants access to the portal account until it expires or is
+// logged out. The token is never logged by the library.
 func (c *Client) Token() string {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.token
+}
+
+// SetToken replaces the active session token. It is useful when another
+// process or worker owns authentication and hands over a valid portal token.
+// Leading and trailing whitespace is trimmed; an empty token is rejected and
+// leaves the current session unchanged.
+func (c *Client) SetToken(token string) error {
+	trimmed := strings.TrimSpace(token)
+	if trimmed == "" {
+		return errors.New("fatura: token is required")
+	}
+	c.setToken(trimmed)
+	return nil
 }
 
 func (c *Client) setToken(token string) {

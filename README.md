@@ -35,6 +35,7 @@ easy to read, easy to test, and honest about what the portal can and cannot do.
 | I want to... | What you can use |
 | --- | --- |
 | Log in to the test or production portal | `Login`, `LoginWithTestUser`, `Logout` |
+| Resume a session with an existing token | `WithToken`, `SetToken`, `Token` |
 | Create invoice, producer receipt, or self-employed receipt drafts | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
 | Update an existing draft invoice | `UpdateInvoice`, `UpdateDraft` |
 | Get the ETTN assigned by the portal | Creation methods return `*entity.CreatedDocument` after resolving the ETTN automatically |
@@ -245,6 +246,7 @@ All options are optional; the defaults are sensible. Here is what you can tune:
 | `WithHTTPClient(httpClient)` | Lets you bring your own `*http.Client` (proxy, TLS, custom transport). |
 | `WithBaseURL(url)` | Replaces the portal base URL; great for tests and `httptest`. |
 | `WithUserAgent(ua)` | Changes the `User-Agent` header. Default: browser-like `DefaultUserAgent`. |
+| `WithToken(token)` | Starts the client with an existing session token (whitespace trimmed); useful for resuming a session without logging in again. |
 
 The client is safe for concurrent use. Every network method takes
 `context.Context` as its first argument, so you can cancel requests or put a
@@ -310,6 +312,21 @@ if err != nil {
 
 `LoginWithTestUser` and `GetTestCredentials` only work in the test environment;
 on production they return an error without calling the network.
+
+If another process or worker already owns a valid portal token, pass it with
+`WithToken` or replace the token on an existing client with `SetToken`:
+
+```go
+client := fatura.NewTestClient(fatura.WithToken(tokenFromStore))
+
+// Later, after another component refreshes the session:
+if err := client.SetToken(newToken); err != nil {
+    log.Fatal(err)
+}
+```
+
+`SetToken` trims surrounding whitespace and rejects an empty token without
+changing the current session. The token stays in memory and is never logged.
 
 ### When the session expires
 
@@ -1625,7 +1642,9 @@ race tests with an 85% coverage threshold for the library packages (using `-cove
 README parity, staticcheck, govulncheck, and only compiles the integration-tagged
 tests with `-run '^$'` (no network requests). A tag push (`v*`) runs the release
 workflow, verifies the matching `CHANGELOG.md` entry, and creates a GitHub
-release if one does not exist.
+release if one does not exist. Workflow actions are pinned to commit SHAs and
+updated monthly by Dependabot; CodeQL scans the Go code on pushes, pull
+requests, and a weekly schedule.
 
 Security notes live in [SECURITY.md](SECURITY.md). Contribution guidelines
 (including the English-language convention) live in
@@ -1647,6 +1666,12 @@ Several runnable examples are included:
 - [`examples/pdf`](examples/pdf): downloads portal HTML and converts it to PDF
   with a locally installed Chrome/Chromium (optional adapter; no extra Go
   dependency).
+- [`examples/update`](examples/update): updates an existing draft invoice in
+  place with `UpdateInvoice` using its ETTN and document number.
+- [`examples/taxes`](examples/taxes): prints offline payload and calculation
+  summaries for TEVKIFAT, named taxes, IADE, and OZELMATRAH.
+- [`examples/filters`](examples/filters): demonstrates chainable document
+  filtering, sorting, and limiting offline.
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1658,6 +1683,14 @@ go run ./examples/receipts
 # Optional portal HTML -> PDF conversion with local Chrome/Chromium
 FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
   go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
+
+# Update an existing draft in place (portal)
+FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
+  go run ./examples/update -ettn <ettn> -number GIB2026000005813 -note "New note"
+
+# Offline tax/return and filtering examples
+go run ./examples/taxes
+go run ./examples/filters
 ```
 
 ## Frequently asked questions
@@ -1666,9 +1699,10 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
 No. Use `NewTestClient` and `LoginWithTestUser`. The test portal is shared and
 can be busy, but it is the safest place to experiment.
 
-**Why isn't the ETTN on the `entity.Invoice` struct?**
-Because the portal assigns the ETTN and rejects client-supplied IDs. You get it
-after creation from `entity.CreatedDocument`.
+**Why doesn't `CreateInvoice` send an ETTN?**
+Because the portal assigns the ETTN and rejects client-supplied IDs for new
+drafts. You get it after creation from `entity.CreatedDocument`. For
+`UpdateInvoice`, set `Ettn` to the ETTN of the existing draft.
 
 **What if `CreateInvoice` returns `ErrAmbiguousResult`?**
 The document was probably created, but the portal's list did not let us pick
@@ -1683,7 +1717,9 @@ friendly inputs and exact accounting arithmetic.
 
 **Can the library generate a PDF?**
 No, and intentionally so. The portal gives us official HTML, ZIP, and PDF
-output; we return those. Fake client-side PDFs would not be official documents.
+output; we return those. The optional `examples/pdf` adapter can render portal
+HTML with local Chrome/Chromium; fake client-side PDFs are not official
+documents.
 
 **Why does SMM HTML return an error?**
 That is a portal bug. Use `GetSelfEmployedReceipt` for the data and
