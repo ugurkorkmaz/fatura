@@ -32,6 +32,52 @@ func (c *Client) Dispatch(ctx context.Context, cmd, pageName string, payload any
 }
 
 func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (json.RawMessage, error) {
+	data, err := c.runCommandOnce(ctx, cmd, payload)
+	if err == nil {
+		return data, nil
+	}
+	if cmd.Name == cmdGetUserMenu.Name {
+		return nil, err
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && containsPermissionDenied(apiErr.Message) {
+		if c.probeTokenIsExpired(ctx) {
+			c.clearToken()
+			sessionErr := *apiErr
+			sessionErr.Err = ErrSessionExpired
+			return nil, &sessionErr
+		}
+	}
+	return nil, err
+}
+
+// containsPermissionDenied reports whether the portal returned its ambiguous
+// permission message. The same message is used both for a genuinely forbidden
+// command and for an expired server-side token, so it cannot be classified
+// without probing the token.
+func containsPermissionDenied(text string) bool {
+	normalized := strings.ToLower(strings.NewReplacer("İ", "i", "I", "i").Replace(text))
+	return strings.Contains(normalized, "yetkiniz yok")
+}
+
+// probeTokenIsExpired performs the harmless getUserMenu probe to distinguish a
+// permanent permission denial from an expired token. It intentionally calls
+// runCommandOnce (not runCommand) so a failed probe cannot trigger another
+// probe recursively. Only a permission-shaped probe failure confirms expiry;
+// network/other failures leave the live token untouched.
+func (c *Client) probeTokenIsExpired(ctx context.Context) bool {
+	payload := struct {
+		AnonymousLogin string `json:"ANONIM_LOGIN"`
+	}{AnonymousLogin: "1"}
+	_, err := c.runCommandOnce(ctx, cmdGetUserMenu, payload)
+	if err == nil {
+		return false
+	}
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && containsPermissionDenied(apiErr.Message)
+}
+
+func (c *Client) runCommandOnce(ctx context.Context, cmd gibCommand, payload any) (json.RawMessage, error) {
 	token := c.Token()
 	if token == "" {
 		return nil, ErrNotLoggedIn
@@ -46,8 +92,9 @@ func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (j
 		}
 	}
 
+	callID := newCallID()
 	form := url.Values{}
-	form.Set("callid", newCallID())
+	form.Set("callid", callID)
 	form.Set("token", token)
 	form.Set("cmd", cmd.Name)
 	form.Set("pageName", cmd.Page)
@@ -55,30 +102,41 @@ func (c *Client) runCommand(ctx context.Context, cmd gibCommand, payload any) (j
 
 	body, err := c.request(ctx, "POST", pathDispatch, nil, form, "", "application/json", cmd.Name, cmd.Name, cmd.Page, retryableCommands[cmd.Name])
 	if err != nil {
-		return nil, err
+		return nil, withCallID(err, callID)
 	}
 	env, err := decodeEnvelope(cmd.Name, cmd.Name, cmd.Page, body)
 	if err != nil {
-		return nil, err
+		return nil, withCallID(err, callID)
 	}
 	if env.errorCode() != "" {
-		return nil, c.envelopeError(cmd, env, body)
+		return nil, withCallID(c.envelopeError(cmd, env, body), callID)
 	}
 	if msg := dataErrorText(env.Data); msg != "" {
 		if isSessionErrorText(msg) {
 			c.clearToken()
 		}
-		return nil, commandMessageError(cmd, env.Data, msg)
+		return nil, withCallID(commandMessageError(cmd, env.Data, msg), callID)
 	}
 	if text, ok := rawJSONString(env.Data); ok {
 		if err := validateStringResponse(cmd, env.Data, text); err != nil {
 			if isSessionErrorText(text) {
 				c.clearToken()
 			}
-			return nil, err
+			return nil, withCallID(err, callID)
 		}
 	}
 	return env.Data, nil
+}
+
+func withCallID(err error, callID string) error {
+	if err == nil || callID == "" {
+		return err
+	}
+	var apiErr *APIError
+	if errors.As(err, &apiErr) && apiErr.CallID == "" {
+		apiErr.CallID = callID
+	}
+	return err
 }
 
 func rawJSONString(data json.RawMessage) (string, bool) {

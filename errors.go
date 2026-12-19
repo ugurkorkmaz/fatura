@@ -79,6 +79,7 @@ type APIError struct {
 	Op            string
 	Command       string
 	PageName      string
+	CallID        string
 	StatusCode    int
 	Code          string
 	Message       string

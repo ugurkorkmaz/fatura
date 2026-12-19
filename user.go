@@ -23,7 +23,10 @@ func (c *Client) GetUser(ctx context.Context) (*entity.User, error) {
 	return &user, nil
 }
 
-// SaveUser saves the user information to the portal.
+// SaveUser saves the complete user information to the portal. The portal
+// replaces the stored record with the submitted model; passing a partially
+// populated entity.User can clear existing fields. Prefer UpdateUser for
+// safe partial updates.
 func (c *Client) SaveUser(ctx context.Context, user *entity.User) error {
 	if user == nil {
 		return errors.New("fatura: user is required")
@@ -32,6 +35,29 @@ func (c *Client) SaveUser(ctx context.Context, user *entity.User) error {
 		return err
 	}
 	return nil
+}
+
+// UpdateUser performs a safe read-merge-write update: it reads the current
+// user from the portal, passes a copy to mutate, preserves the read-only
+// VknTckn value from the current record, and saves the merged model. Fields
+// not touched by mutate keep their portal values; fields explicitly set to an
+// empty string are cleared.
+func (c *Client) UpdateUser(ctx context.Context, mutate func(*entity.User)) (*entity.User, error) {
+	current, err := c.GetUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	merged := *current
+	if mutate != nil {
+		mutate(&merged)
+	}
+	// VknTckn is read-only on the portal and must never be overwritten by a
+	// merged payload.
+	merged.VknTckn = current.VknTckn
+	if err := c.SaveUser(ctx, &merged); err != nil {
+		return nil, err
+	}
+	return &merged, nil
 }
 
 // LookupRecipient queries the recipient information registered in the portal

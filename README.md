@@ -188,10 +188,13 @@ network method takes `context.Context` as its first argument.
 - Portal business errors returned with HTTP 200 (for example density error
   `Hata kodu: 4`) are not retried automatically; the caller decides.
 - Explicit session-timeout texts return `ErrSessionExpired` and clear the local
-  token. Permanent permission errors such as `"Bu işlem için yetkiniz yok"` do
-  not clear the token.
+  token. The ambiguous `"Bu işlem için yetkiniz yok"` message is verified with a
+  harmless `getUserMenu` probe: a healthy token preserves the original
+  permission error, while a token that fails the same way is cleared and
+  reported as `ErrSessionExpired`.
 - Session tokens in URLs are masked in network error messages so they do not
   leak into logs.
+- Dispatch errors expose the request correlation ID in `APIError.CallID`.
 
 ### Login and logout
 
@@ -228,7 +231,10 @@ returns an error without making a network request.
 ### Session expiry and token
 
 When the portal reports an expired session, the error matches
-`ErrSessionExpired` and the local token is cleared:
+`ErrSessionExpired` and the local token is cleared. Because the portal uses the
+same `"Bu işlem için yetkiniz yok"` message for both expired tokens and genuine
+permission denials, the client probes `getUserMenu` before deciding; an
+unrelated probe failure (network/5xx) leaves the live token untouched:
 
 ```go
 _, err := client.GetUser(ctx)
@@ -907,15 +913,22 @@ if err != nil {
 }
 fmt.Println(user.VknTckn, user.Unvan, user.Ad, user.Soyad)
 
-user.TelNo = "02161234567"
-user.EPostaAdresi = "accounting@example.test"
-if err := client.SaveUser(ctx, user); err != nil {
+// Safe partial update: reads the current record, merges changes, preserves
+// the read-only VknTckn, then saves the complete model.
+updated, err := client.UpdateUser(ctx, func(user *entity.User) {
+    user.TelNo = "02161234567"
+    user.EPostaAdresi = "accounting@example.test"
+})
+if err != nil {
     log.Fatal(err)
 }
+fmt.Println(updated.TelNo, updated.EPostaAdresi)
 ```
 
-`SaveUser` sends the full user model; always start from `GetUser` and modify
-fields so portal values are not cleared.
+`SaveUser` sends the complete user model and can clear fields that are empty
+in a partial struct; prefer `UpdateUser`, which performs a read-merge-write.
+Fields explicitly set to `""` in the callback are cleared intentionally, and
+`VknTckn` is always preserved from the current portal record.
 
 ### Recipient lookup by VKN/TCKN
 
@@ -1115,6 +1128,7 @@ var apiErr *fatura.APIError
 if errors.As(err, &apiErr) {
     fmt.Println("command:", apiErr.Command)
     fmt.Println("page:", apiErr.PageName)
+    fmt.Println("call id:", apiErr.CallID)
     fmt.Println("code:", apiErr.Code)          // e.g. "2-1173"
     fmt.Println("message:", apiErr.Message)
     fmt.Println("portal messages:", apiErr.Messages)

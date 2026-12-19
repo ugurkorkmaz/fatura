@@ -14,6 +14,7 @@ const (
 	pageDisputeDrafts       = "RG_IPTALITIRAZTASLAKLAR"
 	pageUser                = "RG_KULLANICI"
 	pageSMSApproval         = "RG_SMSONAY"
+	pageMainMenu            = "MAINTREEMENU"
 )
 
 // gibCommand is the cmd and pageName pair sent together to the portal's
@@ -54,6 +55,8 @@ var (
 	cmdRequestList              = gibCommand{Name: "EARSIV_PORTAL_GELEN_IPTAL_ITIRAZ_TALEPLERINI_GETIR", Page: pageDisputeDrafts}
 
 	cmdRecipientLookup = gibCommand{Name: "SICIL_VEYA_MERNISTEN_BILGILERI_GETIR", Page: pageInvoiceForm}
+
+	cmdGetUserMenu = gibCommand{Name: "getUserMenu", Page: pageMainMenu}
 
 	cmdSMSPhoneQuery = gibCommand{Name: "EARSIV_PORTAL_TELEFONNO_SORGULA", Page: pageInteractiveDrafts}
 	cmdSMSSend       = gibCommand{Name: "EARSIV_PORTAL_SMSSIFRE_GONDER", Page: pageSMSApproval}
@@ -104,6 +107,7 @@ var retryableCommands = map[string]bool{
 	cmdRecipientLookup.Name:    true,
 	cmdRequestList.Name:        true,
 	cmdSMSPhoneQuery.Name:      true,
+	cmdGetUserMenu.Name:        true,
 	downloadCommand:            true,
 }
 
