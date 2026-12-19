@@ -213,3 +213,31 @@ func TestOtherEnumsMatchPortalValues(t *testing.T) {
 			method.Telgraf.String(), method.Kep.String())
 	}
 }
+
+func TestTaxHelperMethodsAndCodes(t *testing.T) {
+	if !tax.OTV1Liste.HasVat() || !tax.KKDFKesintisi.HasVat() || tax.GVStopaj.HasVat() {
+		t.Error("HasVat results unexpected")
+	}
+	if !tax.KDVTevkifat.IsWithholding() || !tax.OTV1ListeTevkifat.IsWithholding() || tax.GVStopaj.IsWithholding() {
+		t.Error("IsWithholding results unexpected")
+	}
+	if !tax.OTV1Liste.HasDefaultRate() || !tax.OTV1ListeTevkifat.HasDefaultRate() || tax.GVStopaj.HasDefaultRate() {
+		t.Error("HasDefaultRate results unexpected")
+	}
+	if tax.OTV1Liste.DefaultRate() != 0 || tax.OTV1ListeTevkifat.DefaultRate() != 100 || tax.GVStopaj.DefaultRate() != -1 {
+		t.Error("DefaultRate results unexpected")
+	}
+	codes := []int{601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825}
+	for _, code := range codes {
+		rate, desc := tax.Type(0).Codes(code)
+		if rate < 0 || desc == "" {
+			t.Errorf("Codes(%d) = %d, %q", code, rate, desc)
+		}
+	}
+	if rate, desc := tax.Type(0).Codes("627-Ex"); rate != 40 || desc == "" {
+		t.Errorf("Codes(627-Ex) = %d, %q", rate, desc)
+	}
+	if rate, desc := tax.Type(0).Codes(999); rate != -1 || desc != "" {
+		t.Errorf("Codes(999) = %d, %q", rate, desc)
+	}
+}

@@ -32,13 +32,16 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Test (race + coverage)
-        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+        run: go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
       - name: Coverage threshold
         if: matrix.go-version == '1.24.x'
         run: |
           go tool cover -func=coverage.out | tail -1
           total=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
-          awk -v t="$total" 'BEGIN { if (t+0 < 70) { print "Coverage below 70%: " t "%"; exit 1 } }'
+          awk -v t="$total" 'BEGIN { if (t+0 < 85) { print "Coverage below 85%: " t "%"; exit 1 } }'
+      - name: Check README parity
+        if: matrix.go-version == '1.24.x'
+        run: python3 scripts/check_readme_parity.py
       - name: Staticcheck
         if: matrix.go-version == '1.24.x'
         run: |

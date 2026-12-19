@@ -1,0 +1,38 @@
+name: Fuzz
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: ./entity
+            fuzz: FuzzPortalFieldHelpers
+          - pkg: ./entity
+            fuzz: FuzzMoneyHelpers
+          - pkg: ./entity
+            fuzz: FuzzInvoiceDetailDecode
+          - pkg: ./entity
+            fuzz: FuzzReceiptDetailDecode
+          - pkg: .
+            fuzz: FuzzMarshalJP
+          - pkg: .
+            fuzz: FuzzDecodeEnvelope
+          - pkg: .
+            fuzz: FuzzValidateStringResponse
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Fuzz ${{ matrix.fuzz }}
+        run: go test ${{ matrix.pkg }} -run '^$' -fuzz '^${{ matrix.fuzz }}$' -fuzztime=30s

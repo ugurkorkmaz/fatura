@@ -1296,6 +1296,9 @@ if errors.As(err, &verr) {
 
 ## Doğrulama durumu
 
+Ayrıntılı canlı doğrulama kayıtları ve çalıştırma rehberi
+[docs/verification.md](docs/verification.md) dosyasında tutulur.
+
 - Çevrimdışı birim testleri, yarış testleri, `go vet` ve CI `main` üzerinde
   geçer.
 - Test portalına karşı canlı salt okunur kontroller geçer (giriş, kullanıcı
@@ -1315,7 +1318,7 @@ kimlik bilgisi gerekmez:
 ```bash
 go build ./...
 go vet ./...
-go test -race -coverprofile=coverage.out ./...
+go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -1
 gofmt -l .
 ```
@@ -1336,6 +1339,11 @@ yerel araçlar):
 go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
+
+Kullanışlı Make hedefleri: `make ci`, `make cover-check`, `make fuzz`,
+`make lint`, `make vuln` ve `make readme-check`. Haftalık zamanlanmış `Fuzz`
+iş akışı tüm fuzz hedeflerini 30'ar saniye çalıştırır; `CI` iş akışı ayrıca
+README/README.tr yapısal eşitliğini denetler.
 
 Canlı testler `integration` derleme etiketi arkasındadır ve `FATURA_TEST_USER` /
 `FATURA_TEST_PASS` gerektirir. Varsayılan olarak salt okunur akışları
@@ -1361,8 +1369,9 @@ girdisinin `true` olup olmayacağını seçin. Yalnızca bu işe ayrılmış tes
 bilgilerini kullanın, asla üretim kimlik bilgilerini kullanmayın.
 
 GitHub Actions CI Go 1.24.x ve kararlı sürümde çalışır; biçimlendirmeyi,
-derlemeyi, vet'i, %70 kapsam eşiğiyle yarış testlerini, staticcheck'i,
-govulncheck'i denetler ve `integration` etiketli testleri derler. Bir etiket
+derlemeyi, vet'i, `-coverpkg=./...` kullanan %85 kapsam eşiğiyle yarış
+testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
+`integration` etiketli testleri derler. Bir etiket
 itmesi (`v*`) sürüm iş akışını çalıştırır, eşleşen `CHANGELOG.md` girdisini
 doğrular ve yoksa bir GitHub sürümü oluşturur.
 

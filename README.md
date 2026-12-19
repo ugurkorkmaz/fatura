@@ -1289,6 +1289,9 @@ Summary:
 
 ## Verification status
 
+Detailed live verification records and the runbook are kept in
+[docs/verification.md](docs/verification.md).
+
 - Offline unit tests, race tests, `go vet`, and CI pass on `main`.
 - Live read-only checks against the test portal pass (login, user info,
   listing, recipient lookup, dispute listing, permission-denial probe).
@@ -1307,7 +1310,7 @@ credentials are required:
 ```bash
 go build ./...
 go vet ./...
-go test -race -coverprofile=coverage.out ./...
+go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -1
 gofmt -l .
 ```
@@ -1327,6 +1330,11 @@ Static analysis and vulnerability check (optional local tools used by CI):
 go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
+
+Convenience Make targets: `make ci`, `make cover-check`, `make fuzz`,
+`make lint`, `make vuln`, and `make readme-check`. A scheduled weekly `Fuzz`
+workflow runs all fuzz targets for 30 seconds each; the `CI` workflow also
+checks README/README.tr structural parity.
 
 Live tests are behind the `integration` build tag and require
 `FATURA_TEST_USER` / `FATURA_TEST_PASS`. By default they exercise read-only
@@ -1351,8 +1359,9 @@ as repository secrets and choose whether the `write` input is `true`. Use only
 dedicated test credentials, never production credentials.
 
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
-race tests with a 70% coverage threshold, staticcheck, govulncheck, and
-compiles the integration-tagged tests. A tag push (`v*`) runs the release
+race tests with an 85% coverage threshold (using `-coverpkg=./...`),
+README parity, staticcheck, govulncheck, and compiles the integration-tagged
+tests. A tag push (`v*`) runs the release
 workflow, verifies the matching `CHANGELOG.md` entry, and creates a GitHub
 release if one does not exist.
 
