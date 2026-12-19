@@ -47,6 +47,6 @@ integration-compile:
 	$(GO) test -tags integration -run '^$$' ./...
 
 readme-check:
-	python3 scripts/check_readme_parity.py
+	$(GO) test -run '^TestReadmeParity$$' .
 
 ci: fmt-check build vet race cover-check integration-compile readme-check
