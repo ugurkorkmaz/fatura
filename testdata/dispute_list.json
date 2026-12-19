@@ -1,0 +1,18 @@
+[
+  {
+    "iptalItirazOid": "1001",
+    "belgeNumarasi": "EAR2026000000123",
+    "belgeTuru": "FATURA",
+    "iptalItiraz": "0",
+    "iptalItirazDurumu": "0",
+    "itirazYontemi": ""
+  },
+  {
+    "iptalItirazOid": 1002,
+    "belgeNumarasi": "EAR2026000000124",
+    "iptalItiraz": 1,
+    "iptalItirazDurumu": 2,
+    "itirazYontemi": "KEP"
+  },
+  {}
+]

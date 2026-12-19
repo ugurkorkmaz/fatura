@@ -1,0 +1,36 @@
+[
+  {
+    "ettn": "aaaa1111-1111-4111-8111-111111111111",
+    "belgeNumarasi": "EAR2026000000123",
+    "aliciVknTckn": "11111111111",
+    "aliciUnvanAdSoyad": "Ali Yılmaz",
+    "belgeTarihi": "03-09-2026",
+    "belgeTuru": "FATURA",
+    "onayDurumu": "Onaylanmadı",
+    "faturaUuid": "aaaa1111-1111-4111-8111-111111111111"
+  },
+  {
+    "ettn": "bbbb2222-2222-4222-8222-222222222222",
+    "belgeNumarasi": "MM202600000001",
+    "aliciVknTckn": "11111111111",
+    "belgeTarihi": "03-09-2026",
+    "belgeTuru": "MÜSTAHSİL MAKBUZU",
+    "onayDurumu": "Onaylanmadı"
+  },
+  {
+    "ettn": "cccc3333-3333-4333-8333-333333333333",
+    "belgeNumarasi": "SMM202600000001",
+    "aliciVknTckn": "1111111111",
+    "aliciUnvanAdSoyad": "Ali Yılmaz",
+    "belgeTarihi": "03-09-2026",
+    "belgeTuru": "SERBEST MESLEK MAKBUZU",
+    "onayDurumu": "Onaylandı"
+  },
+  {
+    "ettn": "dddd4444-4444-4444-8444-444444444444",
+    "belgeNumarasi": "ESKI",
+    "aliciVknTckn": "1111111111",
+    "aliciUnvanAdSoyad": "Eski Kayıt",
+    "belgeTarihi": "03-09-2026"
+  }
+]

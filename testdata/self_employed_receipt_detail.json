@@ -1,0 +1,41 @@
+{
+  "ettn": "22222222-3333-4444-8555-666666666666",
+  "belgeNumarasi": "SMM202600000001",
+  "tarih": "05-09-2026",
+  "saat": "11:00:00",
+  "paraBirimi": "TRY",
+  "kur": "0",
+  "vknTckn": "1111111111",
+  "unvan": "ÖRNEK A.Ş.",
+  "adi": "Ali",
+  "soyadi": "Yılmaz",
+  "vergiDairesi": "Kadıköy",
+  "bulvarCaddeSokak": "Bağdat Cd.",
+  "binaAdi": "Örnek Plaza",
+  "binaNo": "12",
+  "kapiNo": "3",
+  "kasabaKoy": "",
+  "mahalleSemtIlce": "Maltepe",
+  "sehir": "İstanbul",
+  "postaKodu": "34840",
+  "aciklama": "Eylül danışmanlık",
+  "kdvTahakkukIcin": true,
+  "serbestTable": [
+    {
+      "neIcinAlindigi": "Danışmanlık",
+      "brutUcret": 10000,
+      "kdv": 20,
+      "stopaj": 20,
+      "netUcret": 0,
+      "kdvTevkifatOrani": 50,
+      "netAlinan": 0
+    }
+  ],
+  "brtUcret": 10000,
+  "gvStpjTtari": 2000,
+  "netUcretTtr": 8000,
+  "kdvTtri": 2000,
+  "kdvTvkftTtri": 1000,
+  "thsilEdilenKdv": 1000,
+  "netAlinanToplam": 9000
+}
