@@ -41,7 +41,12 @@ func FuzzMoneyHelpers(f *testing.F) {
 		}
 		minor, err := ToMinor(value)
 		if err != nil {
-			t.Fatalf("ToMinor(%v) returned error for finite value: %v", value, err)
+			// Finite values outside the int64 kuruş range are rejected;
+			// FormatAmount must reject them consistently.
+			if _, formatErr := FormatAmount(value); formatErr == nil {
+				t.Fatalf("ToMinor(%v) failed but FormatAmount succeeded", value)
+			}
+			return
 		}
 		_ = FormatMinor(minor)
 		_ = FromMinor(minor)

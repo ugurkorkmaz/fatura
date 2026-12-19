@@ -117,6 +117,11 @@ func TestRootHelperEdgeCases(t *testing.T) {
 		{"raw", jpRaw(`{"a":1}`), `{"a":1}`},
 		{"bytes", []byte(`{"b":2}`), `{"b":2}`},
 		{"empty bytes", []byte(""), "{}"},
+		{"null bytes", []byte("null"), "{}"},
+		{"json string", `{"s":1}`, `{"s":1}`},
+		{"empty string", "", "{}"},
+		{"blank string", "   ", "{}"},
+		{"null string", "null", "{}"},
 		{"null raw", json.RawMessage("null"), "{}"},
 		{"nil", nil, "{}"},
 		{"struct", struct {
@@ -130,6 +135,9 @@ func TestRootHelperEdgeCases(t *testing.T) {
 	}
 	if _, err := marshalJP([]byte("bad")); err == nil {
 		t.Error("expected invalid bytes JSON error")
+	}
+	if _, err := marshalJP("bad-json"); err == nil {
+		t.Error("expected invalid string JSON error")
 	}
 	if _, err := marshalJP(make(chan int)); err == nil {
 		t.Error("expected marshal error for channel")

@@ -113,7 +113,8 @@ func (t Type) HasDefaultRate() bool {
 	switch t {
 	case
 		OTV1Liste,
-		OTV1ListeTevkifat:
+		OTV1ListeTevkifat,
+		Konaklama:
 		return true
 	default:
 		return false
@@ -125,6 +126,8 @@ func (t Type) DefaultRate() int {
 		return 0
 	case OTV1ListeTevkifat:
 		return 100
+	case Konaklama:
+		return 2
 	}
 	return -1
 }

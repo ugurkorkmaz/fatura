@@ -242,7 +242,7 @@ noktalar şunlar:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | `NewClient` kullanırken ortamı seçer. |
 | `WithTimeout(d)` | Her HTTP isteği için zaman aşımını ayarlar. Varsayılan: 30 saniye. |
-| `WithRetry(attempts, backoff)` | Salt okunur istekleri ağ hatalarında ve HTTP 5xx yanıtlarında yeniden dener. Varsayılan: 3 deneme, 500 ms başlangıç beklemesi, her seferinde iki katına çıkar. |
+| `WithRetry(attempts, backoff)` | Salt okunur istekleri ağ hatalarında, HTTP 429 ve HTTP 5xx yanıtlarında yeniden dener. Varsayılan: 3 deneme, 500 ms başlangıç beklemesi, her seferinde iki katına çıkar. |
 | `WithBusyRetry(attempts, backoff)` | Portal `ErrPortalBusy` (`Hata kodu: 4`) döndürdüğünde salt okunur istekleri isteğe bağlı olarak yeniden dener. Varsayılan: devre dışı (1 deneme). Değişiklik işlemleri asla yeniden denenmez. |
 | `WithLogger(logger)` | İstekler ve yeniden denemeler için güvenli yapılandırılmış olaylar alır. |
 | `WithHTTPClient(httpClient)` | Kendi `*http.Client` örneğinizi getirmenize izin verir (proxy, TLS, özel taşıma). |
@@ -276,9 +276,9 @@ asla günlüklenmez.
 Faturalama yasal bir iş olduğu için yeniden deneme davranışı bilinçli olarak
 temkinlidir:
 
-- **Salt okunur istekler** geçici ağ hatalarında ve HTTP 5xx yanıtlarında
-  yeniden denenebilir. `WithBusyRetry`, portalın yoğunluk yanıtı için isteğe
-  bağlı bir yeniden deneme ekler.
+- **Salt okunur istekler** geçici ağ hatalarında, HTTP 429 ve HTTP 5xx
+  yanıtlarında yeniden denenebilir. `WithBusyRetry`, portalın yoğunluk yanıtı
+  için isteğe bağlı bir yeniden deneme ekler.
 - **Değişiklik işlemleri** (oluşturma, silme, imzalama, iptal/itiraz talebi
   oluşturma/yanıtlama) her zaman en fazla bir kez gönderilir. Bir oluşturma
   isteğini iki kez göndermek iki gerçek fatura üretebilir — kimse bunu istemez.
@@ -358,6 +358,9 @@ zararsız bir `getUserMenu` isteği yapar:
 - Belirteçler yalnızca bellekte yaşar; kütüphane onları asla diske yazmaz.
 - Ağ hata URL'lerindeki belirteçler, hatalar döndürülmeden/günlüklenmeden önce
   maskelenir.
+- Farklı ana bilgisayarlara giden HTTP yönlendirmeleri reddedilir; aynı
+  ana bilgisayardaki yönlendirmelerde `Referer` başlığındaki `token` sorgu
+  parametresi çıkarılır.
 - `GetDownloadURL`, sorgu dizesinde **canlı belirtecinizi içeren** bir URL
   döndürür. O URL'ye bir sır gibi davranın: günlüklere yazmayın, herkese açık
   yerlere yapıştırmayın veya geçmiş/Referer yoluyla sızabileceği bir tarayıcıya
@@ -1313,9 +1316,9 @@ err := client.CreateObjectionRequest(ctx, fatura.ObjectionRequest{
 })
 ```
 
-Referans tarihi `dd/MM/yyyy` olarak gönderilir. `Ettn`, `ReferenceDocumentID`,
-tarih ve `Explanation` zorunludur; eksik alanların tamamı
-`*entity.ValidationError` içinde toplanır.
+Referans tarihi `dd/MM/yyyy` olarak gönderilir. `Ettn`, `Method`,
+`ReferenceDocumentID`, tarih ve `Explanation` zorunludur; eksik alanların
+tamamı `*entity.ValidationError` içinde toplanır.
 
 ### Size düzenlenen bir belgeye itiraz
 
@@ -1354,8 +1357,10 @@ err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
 })
 ```
 
-`entity.DisputeAnswerAccept`, `entity.DisputeAnswerReject` ve
-`entity.DisputeStatusCreated` gibi sabitler `entity` paketinde yaşar.
+`Answer` alanı `entity.DisputeAnswerAccept` (`"1"`) veya
+`entity.DisputeAnswerReject` (`"2"`) olmalıdır. `entity.DisputeAnswerAccept`,
+`entity.DisputeAnswerReject` ve `entity.DisputeStatusCreated` gibi sabitler
+`entity` paketinde yaşar.
 
 ### Talepleri listeleme
 
@@ -1442,8 +1447,8 @@ fmt.Println(string(data))
 
 Akılda tutulması gereken birkaç şey:
 
-- `nil` yük `{}` gönderir. `json.RawMessage`, geçerli JSON metni, yapılar ve
-  eşlemeler kabul edilir.
+- `nil`, boş dize veya JSON `null` yükü `{}` gönderir. `json.RawMessage`, diğer
+  geçerli JSON metinleri, yapılar ve eşlemeler kabul edilir.
 - Portal `pageName` değerini doğrular; yanlış ekranı kullanmak
   `"Bu işlem için yetkiniz yok"` yanıtı verir.
 - Bilinmeyen komutlarda düz dize yanıtları hata işaretlerine karşı kontrol
@@ -1528,6 +1533,7 @@ Bu, kütüphanenin en önemli parçalarından biri, o yüzden ekstra özen gör�
   yuvarlanır (`0.615 → 62 kuruş`).
 - Portala gönderilen değerler her zaman iki ondalıklı, nokta ayraçlı dizelerdir
   (`"120.00"`).
+- `int64` kuruş aralığının dışındaki tutarlar taşma yerine reddedilir.
 - Portal yanıtlarındaki Türkçe ondalık biçimi (`"1.234,56"`) anlaşılır.
 - Tutar/oran doğrulaması herhangi bir ağ çağrısından önce çalışır.
 
@@ -1546,9 +1552,10 @@ Portal harici bir sistemdir ve bazen şaşırtıcı davranır. Siz yaşamayın d
 
 - **Portal ETTN'yi atar:** Oluşturma yanıtları onu içermez; öncesi/sonrası
   taslak listelerini karşılaştırarak onu çözer ve `*entity.CreatedDocument`
-  döndürürüz. Fark benzersiz değilse `*fatura.AmbiguousResultError` döndürülür;
-  belge var olabilir, bu yüzden oluşturmayı körü körüne tekrar denemeyin.
-  Oluşturma istekleri otomatik olarak yeniden denenmez.
+  döndürürüz. Yeni satırlar gönderdiğimiz alıcı ve tarihle de doğrulanır. Fark
+  benzersiz değilse veya eşleşmiyorsa `*fatura.AmbiguousResultError`
+  döndürülür; belge var olabilir, bu yüzden oluşturmayı körü körüne tekrar
+  denemeyin. Oluşturma istekleri otomatik olarak yeniden denenmez.
 - **Komut/sayfa eşlemesi:** Her komut yalnızca kendi `pageName` değeriyle
   çalışır; eşlemeler `commands.go` içinde merkezileştirilmiştir.
 - **Listeleme:** Aralıklar 7 günlük parçalara bölünür. `5000/30000` yalnızca
@@ -1560,8 +1567,10 @@ Portal harici bir sistemdir ve bazen şaşırtıcı davranır. Siz yaşamayın d
   `hesaplananvSGK_PRIMTutari`'dir (diğerleri `hesaplananv0003`,
   `hesaplananv9040`, `hesaplananv8001`).
 - **Fatura okuma:** Belge toplamları portal yanıtından gelir; portalın ayrı bir
-  alanı olmadığından `AdditionalTaxes` her zaman hesaplanır. Bozuk satır
-  değerleri okumayı başarısız kılmaz; güvenle sınırlandırılırlar.
+  alanı olmadığında `AdditionalTaxes` ve `Withholdings` satır alanlarından
+  hesaplanır. Satır düzeyindeki tevkifat, isimli vergi, özel matrah ve GTIP
+  alanları eşlenir. Bozuk satır değerleri okumayı başarısız kılmaz; güvenle
+  sınırlandırılırlar.
 - **SMM HTML kusuru:** Portal SMM HTML'ini işlerken bir Java istisnası sızdırır;
   resmi PDF indirme yolu çalışır.
 - **İndirmeler:** Yanlış bir `belgeTip` sessizce boş bir gövde döndürür;

@@ -51,9 +51,10 @@ func getDocumentCommand(kind document.Type) (gibCommand, error) {
 	}
 }
 
-// GetInvoice returns the invoice details mapped to InvoiceDetail. Line amounts
-// are recalculated from rates; document totals are primarily read from the
-// portal's own response.
+// GetInvoice returns the invoice details mapped to InvoiceDetail. Basic line
+// amounts are recalculated from rates while line-level withholding, named tax,
+// special base, and GTIP fields are mapped from the portal record; document
+// totals are primarily read from the portal's own response.
 func (c *Client) GetInvoice(ctx context.Context, ettn string) (entity.InvoiceDetail, error) {
 	ettn = strings.TrimSpace(ettn)
 	if ettn == "" {
@@ -165,13 +166,32 @@ func (c *Client) GetDocumentHTML(ctx context.Context, ettn, onayDurumu string) (
 			Err:      err,
 		}
 	}
-	if !strings.HasPrefix(strings.TrimSpace(html), "<") && portalDefectPattern.MatchString(html) {
-		return "", newPortalDefectError(ettn, &APIError{
+	trimmedHTML := strings.TrimSpace(html)
+	if trimmedHTML == "" {
+		return "", &APIError{
 			Op:       "GetDocumentHTML",
 			Command:  cmdInvoiceHTML.Name,
 			PageName: cmdInvoiceHTML.Page,
-			Message:  html,
-		})
+			Message:  "portal returned an empty HTML view",
+			Body:     truncateText(string(data), 2048),
+		}
+	}
+	if !strings.HasPrefix(trimmedHTML, "<") {
+		if portalDefectPattern.MatchString(html) {
+			return "", newPortalDefectError(ettn, &APIError{
+				Op:       "GetDocumentHTML",
+				Command:  cmdInvoiceHTML.Name,
+				PageName: cmdInvoiceHTML.Page,
+				Message:  html,
+			})
+		}
+		return "", &APIError{
+			Op:       "GetDocumentHTML",
+			Command:  cmdInvoiceHTML.Name,
+			PageName: cmdInvoiceHTML.Page,
+			Message:  truncateText(trimmedHTML, 512),
+			Body:     truncateText(string(data), 2048),
+		}
 	}
 	return html, nil
 }

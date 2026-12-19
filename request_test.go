@@ -100,12 +100,21 @@ func TestCreateObjectionRequestPayloadPageAndValidation(t *testing.T) {
 	for _, issue := range verr.Issues {
 		paths = append(paths, issue.Path)
 	}
-	want := []string{"ettn", "referenceDocumentId", "referenceDocumentDate", "reason"}
+	want := []string{"ettn", "referenceDocumentId", "referenceDocumentDate", "reason", "method"}
 	if strings.Join(paths, ",") != strings.Join(want, ",") {
 		t.Errorf("issue paths = %v, want %v", paths, want)
 	}
 	if portal.count() != before {
 		t.Error("validation failure hit network")
+	}
+	// A non-zero but out-of-range method is rejected before any network call.
+	req.Method = method.Type(999999)
+	err = client.CreateObjectionRequest(context.Background(), req)
+	if !errors.As(err, &verr) || len(verr.Issues) != 1 || verr.Issues[0].Path != "method" {
+		t.Fatalf("invalid method should be rejected, got %v", err)
+	}
+	if portal.count() != before {
+		t.Error("invalid method hit network")
 	}
 	req.Method = method.Telgraf
 	if req.Method.String() != "TELGRAF" {
@@ -165,7 +174,7 @@ func TestCreateIncomingObjectionRequestPayloadAndValidation(t *testing.T) {
 		paths = append(paths, issue.Path)
 	}
 	want := []string{
-		"ettn", "referenceDocumentId", "referenceDocumentDate", "reason",
+		"ettn", "referenceDocumentId", "referenceDocumentDate", "reason", "method",
 		"invoiceOid", "sellerTaxOrIdentityNumber", "documentNumber", "totalAmount",
 	}
 	if strings.Join(paths, ",") != strings.Join(want, ",") {
@@ -234,6 +243,20 @@ func TestRespondToDisputeRequestPayloadAndValidation(t *testing.T) {
 	}
 	if portal.count() != before {
 		t.Error("validation failure hit network")
+	}
+
+	// Missing and unknown answers are rejected before any network call.
+	for _, answer := range []string{"", "9"} {
+		err = client.RespondToDisputeRequest(context.Background(), DisputeResponseInput{
+			DisputeID: "1003", Answer: answer,
+		})
+		var answerErr *entity.ValidationError
+		if !errors.As(err, &answerErr) || len(answerErr.Issues) != 1 || answerErr.Issues[0].Path != "answer" {
+			t.Errorf("answer %q should yield one answer issue, got %v", answer, err)
+		}
+	}
+	if portal.count() != before {
+		t.Error("invalid answer hit network")
 	}
 }
 

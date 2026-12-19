@@ -2,6 +2,43 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.7.1] - 2026-12-19
+
+### Fixed
+
+- `CreateDraft` now verifies even a single new draft row against the sent
+  buyer/date hint; a mismatched row returns `*AmbiguousResultError` instead of
+  returning the wrong ETTN.
+- `GetInvoice` now maps line-level withholding codes, named taxes, special
+  base, and GTIP fields so computed `AdditionalTaxes`/`Withholdings` stay
+  consistent with TEVKIFAT, named-tax, and OZELMATRAH details.
+- Duplicate named tax types on an invoice line are rejected during validation
+  instead of silently producing payload/totals disagreement.
+- Date-range normalization compares calendar days independently of time zones,
+  so list ranges and 7-day chunks cannot skip days when locations differ.
+- Dispute responses require a valid answer (`"1"`/`"2"`), and objections
+  require a valid method.
+- Money helpers reject amounts outside the `int64` kuruş range instead of
+  overflowing, and `FormatMinor` handles `math.MinInt64`.
+- `GetDocumentHTML` rejects empty views and plain-text error bodies instead of
+  returning them as HTML; list decoders recognize object error rows and skip
+  null wrapper fields.
+- `decodeEnvelope` rejects non-object responses (including JSON `null`).
+
+### Changed
+
+- Draft updates are serialized with create snapshot sequences on the same
+  client, preventing in-flight updates from appearing as new rows.
+- HTTP redirects are guarded for token safety: cross-host redirects are
+  refused and token query parameters are removed from same-host `Referer`
+  headers.
+- Read-only retries also cover HTTP 429 responses; mutations remain
+  single-attempt.
+- Busy-retry sleeps tolerate a nil context, `Dispatch` treats empty/null
+  string payloads as `{}`, and truncated error text stays valid UTF-8.
+- `tax.Konaklama` reports its 2% default rate alongside the other default-rate
+  helpers.
+
 ## [1.7.0] - 2026-12-19
 
 ### Added

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ugurkorkmaz/fatura/entity/enum"
 	"github.com/ugurkorkmaz/fatura/entity/enum/tax"
 )
 
@@ -91,9 +92,10 @@ type Invoice struct {
 }
 
 // InvoiceDetail is the invoice detail read from the
-// EARSIV_PORTAL_FATURA_GETIR response. Line item amounts are recalculated
-// from rates; document totals are primarily read from the portal's own
-// response.
+// EARSIV_PORTAL_FATURA_GETIR response. Basic line amounts are recalculated
+// from rates, line-level withholding/tax/special-base/GTIP fields are mapped
+// from the portal record, and document totals are primarily read from the
+// portal's own response.
 type InvoiceDetail struct {
 	Ettn           string
 	DocumentNumber string
@@ -552,7 +554,14 @@ func ToInvoiceDetail(raw map[string]any, ettn string) InvoiceDetail {
 			DiscountReason:    strField(row, "iskontoNedeni", ""),
 			VATRate:           numField(row, "kdvOrani", 0),
 			AdditionalTaxRate: numField(row, "vergiOrani", 0),
+			SpecialBaseReason: int(numField(row, "ozelMatrahNedeni", 0)),
+			SpecialBaseAmount: numField(row, "ozelMatrahTutari", 0),
+			GTIP:              strField(row, "gtip", ""),
 		}
+		if code, err := strconv.Atoi(strings.TrimSpace(strField(row, "tevkifatKodu", ""))); err == nil {
+			item.WithholdingCode = code
+		}
+		item.Taxes = readInvoiceTaxes(row)
 		lineItems = append(lineItems, computeLineItemForRead(item))
 	}
 	computed := sumInvoiceTotals(lineItems)
@@ -629,6 +638,38 @@ func portalInvoiceTotals(raw map[string]any, computed InvoiceTotals) InvoiceTota
 		Withholdings:    computed.Withholdings,
 		PayableAmount:   pick("odenecekTutar", computed.PayableAmount),
 	}
+}
+
+// readInvoiceTaxes reads the V<code>Orani / V<code>Tutari / V<code>KdvTutari
+// fields from a portal invoice detail row into InvoiceTax entries. Only tax
+// types with at least one matching field are added.
+func readInvoiceTaxes(row map[string]any) []InvoiceTax {
+	var taxes []InvoiceTax
+	for offset := 0; offset < 64; offset++ {
+		taxType := tax.Type(int(enum.HeadEnumTax) + offset)
+		code := taxType.String()
+		if code == "" {
+			break
+		}
+		rateRaw, hasRate := row["V"+code+"Orani"]
+		amountRaw, hasAmount := row["V"+code+"Tutari"]
+		vatRaw, hasVAT := row["V"+code+"KdvTutari"]
+		if !hasRate && !hasAmount && !hasVAT {
+			continue
+		}
+		entry := InvoiceTax{Type: taxType}
+		if hasRate {
+			entry.Rate = numValue(rateRaw, 0)
+		}
+		if hasAmount {
+			entry.Amount = numValue(amountRaw, 0)
+		}
+		if hasVAT {
+			entry.VATAmount = numValue(vatRaw, 0)
+		}
+		taxes = append(taxes, entry)
+	}
+	return taxes
 }
 
 // DecodeInvoiceDetail decodes the raw JSON response into InvoiceDetail.

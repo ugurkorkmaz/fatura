@@ -86,13 +86,21 @@ func IsValidTaxOrIdentityNumber(value string) bool {
 
 // ToMinor converts a value in lira to integer kuruş. Floating point residue
 // (e.g. 0.615*100) is cleaned to 15 significant decimal digits, and half
-// values are rounded away from zero.
+// values are rounded away from zero. Values that cannot be represented as an
+// int64 kuruş amount are rejected instead of overflowing.
 func ToMinor(value float64) (int64, error) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0, singleIssueError("Invalid amount", "amount", "Amount must be a finite number.")
 	}
 	scaled := clearPrecision(value * 100)
-	return int64(math.Round(scaled)), nil
+	if !isFinite(scaled) || scaled >= float64(math.MaxInt64) || scaled <= float64(math.MinInt64) {
+		return 0, singleIssueError("Invalid amount", "amount", "Amount is too large.")
+	}
+	rounded := math.Round(scaled)
+	if rounded >= float64(math.MaxInt64) || rounded <= float64(math.MinInt64) {
+		return 0, singleIssueError("Invalid amount", "amount", "Amount is too large.")
+	}
+	return int64(rounded), nil
 }
 
 func clearPrecision(value float64) float64 {
@@ -113,12 +121,15 @@ func FromMinor(minor int64) float64 {
 // expected by the portal (e.g. "120.00").
 func FormatMinor(minor int64) string {
 	sign := ""
+	var magnitude uint64
 	if minor < 0 {
 		sign = "-"
-		minor = -minor
+		magnitude = uint64(-(minor + 1)) + 1
+	} else {
+		magnitude = uint64(minor)
 	}
-	major := minor / 100
-	remainder := minor % 100
+	major := magnitude / 100
+	remainder := magnitude % 100
 	return fmt.Sprintf("%s%d.%02d", sign, major, remainder)
 }
 
@@ -140,8 +151,21 @@ func ApplyPercent(minor int64, percent float64) (int64, error) {
 	if percent < 0 || percent > 100 {
 		return 0, singleIssueError("Invalid rate", "rate", "Rate must be between 0 and 100.")
 	}
+	if percent == 0 || minor == 0 {
+		return 0, nil
+	}
+	if percent == 100 {
+		return minor, nil
+	}
 	value := clearPrecision((float64(minor) * percent) / 100)
-	return int64(math.Round(value)), nil
+	if !isFinite(value) || value >= float64(math.MaxInt64) || value <= float64(math.MinInt64) {
+		return 0, singleIssueError("Invalid rate", "rate", "Percentage result is too large.")
+	}
+	rounded := math.Round(value)
+	if rounded >= float64(math.MaxInt64) || rounded <= float64(math.MinInt64) {
+		return 0, singleIssueError("Invalid rate", "rate", "Percentage result is too large.")
+	}
+	return int64(rounded), nil
 }
 
 // SumMinor sums kuruş values.
