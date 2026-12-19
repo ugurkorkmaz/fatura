@@ -1429,10 +1429,11 @@ portal. Detailed live verification notes and a write-test runbook are kept in
   listing, recipient lookup, dispute listing, permission-denial probe).
 - Live write checks (invoice and both receipt types: create → ETTN resolution
   → detail → HTML → download) are implemented behind
-  `FATURA_INTEGRATION_WRITE=1`, but may be blocked by the test portal's
-  transient density response (`ErrPortalBusy` / `Hata kodu: 4`). Run them when
-  the portal is available and record the result before relying on write flows
-  in production.
+  `FATURA_INTEGRATION_WRITE=1`, but the test portal is currently returning its
+  density response (`ErrPortalBusy` / `Hata kodu: 4`) even for its own web UI
+  (confirmed 2026-12-19; see [docs/verification.md](docs/verification.md)). Run
+  them when the portal recovers and record the result before relying on write
+  flows in production.
 
 ## Testing and contributing
 

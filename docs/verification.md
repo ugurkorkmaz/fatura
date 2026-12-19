@@ -4,7 +4,7 @@ This document records what has been verified against the GİB test portal
 (`https://earsivportaltest.efatura.gov.tr/`) and what remains to be verified
 before relying on write flows in production.
 
-Last updated: 2026-12-19 (Türkiye time, early morning).
+Last updated: 2026-12-19 07:15 (Türkiye time).
 
 ## Verified live (read-only)
 
@@ -18,8 +18,41 @@ Last updated: 2026-12-19 (Türkiye time, early morning).
   succeeded afterwards.
 - Network error classification for portal density: `CreateInvoice` returned
   `ErrPortalBusy` (`Hata kodu: 4`).
+- Historical `ListDrafts` rows on the shared test account `33333301` include
+  271 documents dated 2026-12-05 through 2026-12-07 (for example with
+  `Onaylanmadı` and `Silinmiş` statuses), showing that the test portal
+  previously accepted document creation.
 
-## Not yet verified live
+## Current blocker: portal-side write outage (2026-12-19 06:49–07:10 TR)
+
+During the latest attempt window, document creation was blocked even for the
+portal's own web UI. Evidence gathered:
+
+- Library `CreateInvoice`, `CreateProducerReceipt`, and
+  `CreateSelfEmployedReceipt` all returned `ErrPortalBusy` (`Hata kodu: 4`).
+- Manual GitHub Actions `Live Integration` run `50440292842` with
+  `write=true` and `allocate_test_user=true` passed the read-only checks but
+  all three creation tests failed with `Hata kodu: 4`. That run came from a
+  GitHub-hosted runner IP, not from the local network.
+- Driving the official test portal UI in Chromium with an allocated test user
+  and submitting its own interactive invoice form produced the same `Hata kodu:
+  4` response. The captured frontend payload (which includes `faturaUuid: ""`
+  and the current portal fields) is therefore not the cause.
+- Alternate payloads that succeeded against other portal deployments earlier
+  (the Python `eArsivPortal` payload and the browser-captured payload
+  documented by `poyrazmuhasebe/e-arsiv-portal-mobil-uygulama`) also returned
+  `Hata kodu: 4`, as did `pageName` `RG_FATURA` vs `RG_BASITFATURA`, a valid
+  synthetic TCKN, and a different document date.
+- Login and `getUserMenu` kept responding, while
+  `EARSIV_PORTAL_FATURA_GETIR`, `EARSIV_PORTAL_FATURA_GOSTER`, and
+  `/earsiv-services/download` for an existing pooled draft timed out after 20
+  seconds during the same window, indicating wider backend degradation or load
+  on the test environment.
+
+Conclusion: no payload or client-side change can clear this; the blocker is the
+test portal backend itself. Do not paper over it by retrying mutations
+automatically in production code. Wait for the portal to recover and rerun the
+live write workflow.
 
 The test portal consistently answers document creation commands with:
 
@@ -43,8 +76,10 @@ successful live run when the portal is available:
 
 ## Live write runbook
 
-1. Prefer a fresh test user from `GetTestCredentials` or a dedicated test
-   account.
+1. Prefer a dedicated test account via `FATURA_TEST_USER` /
+   `FATURA_TEST_PASS`, or allocate one automatically with
+   `FATURA_INTEGRATION_ALLOCATE=1` (or the workflow's
+   `allocate_test_user=true` input).
 2. Run:
 
    ```bash
@@ -53,8 +88,11 @@ successful live run when the portal is available:
    ```
 
    Or use the manual GitHub Actions workflow `Live Integration` with the
-   `write` input set to `true` after configuring the two repository secrets.
-3. If the portal returns `ErrPortalBusy`, wait and retry later; do not retry
-   creation commands automatically (mutations are single-attempt by design).
+   `write` input set to `true` and either repository secrets configured or
+   `allocate_test_user` set to `true`.
+3. If the portal returns `ErrPortalBusy` for creation, confirm whether the
+   official web UI shows the same message before changing payloads or library
+   code. Do not retry creation commands automatically (mutations are
+   single-attempt by design); wait and retry later.
 4. Record the run date, account scope, commands, and any portal quirks in this
-   file and update the Verification status section in README files.
+   file and update the Verification status section in the README files.
