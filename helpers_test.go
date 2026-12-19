@@ -119,16 +119,6 @@ func dispatchForm(t *testing.T, rec recordedRequest) (cmd, page, jp string) {
 	return rec.Form.Get("cmd"), rec.Form.Get("pageName"), rec.Form.Get("jp")
 }
 
-func decodeJP(t *testing.T, rec recordedRequest) map[string]any {
-	t.Helper()
-	jp := rec.Form.Get("jp")
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(jp), &parsed); err != nil {
-		t.Fatalf("jp is not valid object: %v (%s)", err, jp)
-	}
-	return parsed
-}
-
 func assertEqual(t *testing.T, label string, got, want any) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {

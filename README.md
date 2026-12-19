@@ -1278,13 +1278,25 @@ credentials are required:
 ```bash
 go build ./...
 go vet ./...
-go test -race ./...
+go test -race -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out | tail -1
+gofmt -l .
 ```
 
-Formatting check:
+Fuzz tests (seed corpus runs as part of normal tests):
 
 ```bash
-gofmt -l .
+go test -fuzz=FuzzPortalFieldHelpers ./entity -fuzztime=10s
+go test -fuzz=FuzzMoneyHelpers ./entity -fuzztime=10s
+go test -fuzz=FuzzInvoiceDetailDecode ./entity -fuzztime=10s
+go test -fuzz=FuzzMarshalJP . -fuzztime=10s
+```
+
+Static analysis and vulnerability check (optional local tools used by CI):
+
+```bash
+go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
 
 Live tests are behind the `integration` build tag and require
@@ -1304,8 +1316,11 @@ FATURA_TEST_USER=... FATURA_TEST_PASS=... FATURA_INTEGRATION_WRITE=1 \
 The test portal may throttle document creation with `Hata kodu: 4`; retry later
 if that happens.
 
-GitHub Actions CI runs formatting, build, vet, `go test -race`, and compiles
-the integration-tagged tests.
+GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
+race tests with a 70% coverage threshold, staticcheck, govulncheck, and
+compiles the integration-tagged tests. A tag push (`v*`) runs the release
+workflow, verifies the matching `CHANGELOG.md` entry, and creates a GitHub
+release if one does not exist.
 
 ## Examples
 
