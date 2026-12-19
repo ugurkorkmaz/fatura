@@ -195,9 +195,9 @@ kullanımı kolay girdiler hem de tam muhasebe aritmetiği verir.
 
 **Kütüphane PDF üretebilir mi?**
 Hayır ve bilerek değil. Portal bize resmi HTML, ZIP ve PDF çıktısı verir; biz de
-onları veririz. İsteğe bağlı `examples/pdf` adaptörü portal HTML'ini yerel
-Chrome/Chromium ile işleyebilir; istemcide üretilen sahte PDF'ler resmi belge
-olmaz.
+bunları olduğu gibi veririz. Farklı bir biçime ihtiyacınız varsa kütüphane
+dışındaki kendi araçlarınızı kullanın; istemcide üretilen sahte PDF'ler resmi
+belge olmaz.
 
 **Neden SMM HTML bir hata döndürüyor?**
 Bu bir portal hatasıdır. Veri için `GetSelfEmployedReceipt`, resmi PDF için

@@ -23,20 +23,6 @@ func (c *Client) GetUser(ctx context.Context) (*entity.User, error) {
 	return &user, nil
 }
 
-// SaveUser saves the complete user information to the portal. The portal
-// replaces the stored record with the submitted model; passing a partially
-// populated entity.User can clear existing fields. Prefer UpdateUser for
-// safe partial updates.
-func (c *Client) SaveUser(ctx context.Context, user *entity.User) error {
-	if user == nil {
-		return errors.New("fatura: user is required")
-	}
-	if _, err := c.runCommand(ctx, cmdUserSave, user); err != nil {
-		return err
-	}
-	return nil
-}
-
 // UpdateUser performs a safe read-merge-write update: it reads the current
 // user from the portal, passes a copy to mutate, preserves the read-only
 // VknTckn value from the current record, and saves the merged model. Fields
@@ -54,7 +40,7 @@ func (c *Client) UpdateUser(ctx context.Context, mutate func(*entity.User)) (*en
 	// VknTckn is read-only on the portal and must never be overwritten by a
 	// merged payload.
 	merged.VknTckn = current.VknTckn
-	if err := c.SaveUser(ctx, &merged); err != nil {
+	if _, err := c.runCommand(ctx, cmdUserSave, &merged); err != nil {
 		return nil, err
 	}
 	return &merged, nil

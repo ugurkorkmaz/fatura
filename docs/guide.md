@@ -560,18 +560,6 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-If you need a URL to hand to a browser or another downloader, use
-`GetDownloadURL`. It does not make a network request:
-
-```go
-downloadURL, err := client.GetDownloadURL(
-    ettn, fatura.ApprovalApproved, document.Invoice,
-)
-```
-
-> **Security warning:** the returned URL contains your active session token.
-> Keep it secret; do not log it or share it.
-
 Things worth knowing about downloads:
 
 - The portal sends `Content-Type: application/json` for every document — even
@@ -900,9 +888,9 @@ if err != nil {
 fmt.Println(updated.TelNo, updated.EPostaAdresi)
 ```
 
-`SaveUser` still exists for when you really have a complete user model. Prefer
-`UpdateUser`; if you set a field to `""` inside the callback it clears that field
-on purpose, and `VknTckn` is always preserved from the current portal record.
+`UpdateUser` is the only user-save path: if you set a field to `""` inside the
+callback it clears that field on purpose, and `VknTckn` is always preserved from
+the current portal record.
 
 ### Looking up a recipient by VKN/TCKN
 
@@ -1030,12 +1018,6 @@ for _, req := range requests {
 - `Status`: `0` created, `1` accepted, `2` rejected, `3` cancelled.
 - `Method`: only populated for objection requests.
 - Missing fields get safe defaults (`FATURA`, `"0"`, `""`).
-
-If you need the raw JSON rows, `ListRequests` still returns them:
-
-```go
-raw, err := client.ListRequests(ctx, start, end)
-```
 
 ## SMS and HSM signing
 
@@ -1194,9 +1176,6 @@ Several runnable examples are included:
   against the test portal without exposing tokens.
 - [`examples/incoming`](../examples/incoming): lists the current month's incoming
   portal and external integrator documents (read-only).
-- [`examples/pdf`](../examples/pdf): downloads portal HTML and converts it to PDF
-  with a locally installed Chrome/Chromium (optional adapter; no extra Go
-  dependency).
 - [`examples/update`](../examples/update): updates an existing draft invoice in
   place with `UpdateInvoice` using its ETTN and document number.
 - [`examples/taxes`](../examples/taxes): prints offline payload and calculation
@@ -1210,10 +1189,6 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 
 # Offline payload calculation
 go run ./examples/receipts
-
-# Optional portal HTML -> PDF conversion with local Chrome/Chromium
-FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
-  go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
 
 # Update an existing draft in place (portal)
 FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \

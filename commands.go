@@ -21,8 +21,7 @@ const (
 
 // Command names are the portal's command identifiers paired with the built-in
 // helpers. They are exported so advanced callers can use Dispatch with a
-// verified command/page pair (or inspect the download command) instead of
-// guessing portal identifiers.
+// verified command/page pair instead of guessing portal identifiers.
 const (
 	CommandUserGet  = "EARSIV_PORTAL_KULLANICI_BILGILERI_GETIR"
 	CommandUserSave = "EARSIV_PORTAL_KULLANICI_BILGILERI_KAYDET"
@@ -48,7 +47,6 @@ const (
 	CommandSMSPhoneQuery             = "EARSIV_PORTAL_TELEFONNO_SORGULA"
 	CommandSMSSend                   = "EARSIV_PORTAL_SMSSIFRE_GONDER"
 	CommandSMSVerifySign             = "0lhozfib5410mp"
-	CommandDocumentDownload          = "EARSIV_PORTAL_BELGE_INDIR"
 )
 
 // gibCommand is the cmd and pageName pair sent together to the portal's
@@ -106,7 +104,7 @@ const (
 	// receipt types together.
 	HangiTipBuyuk = "Buyuk"
 
-	downloadCommand = CommandDocumentDownload
+	downloadCommand = "EARSIV_PORTAL_BELGE_INDIR"
 )
 
 // commandSuccessPatterns is the success allowlist for commands that return a

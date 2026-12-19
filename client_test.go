@@ -495,7 +495,7 @@ func TestGetDocumentCommandsPagesAndReadback(t *testing.T) {
 	}
 }
 
-func TestGetUserSaveUserAndLookupRecipient(t *testing.T) {
+func TestGetUserAndLookupRecipient(t *testing.T) {
 	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		cmd, _, _ := dispatchForm(t, rec)
 		switch cmd {
@@ -521,19 +521,6 @@ func TestGetUserSaveUserAndLookupRecipient(t *testing.T) {
 	assertEqual(t, "user get cmd", cmd, "EARSIV_PORTAL_KULLANICI_BILGILERI_GETIR")
 	assertEqual(t, "user get page", page, "RG_KULLANICI")
 
-	if err := client.SaveUser(context.Background(), user); err != nil {
-		t.Fatalf("SaveUser: %v", err)
-	}
-	cmd, page, jp := dispatchForm(t, portal.last())
-	assertEqual(t, "user save cmd", cmd, "EARSIV_PORTAL_KULLANICI_BILGILERI_KAYDET")
-	assertEqual(t, "user save page", page, "RG_KULLANICI")
-	if !strings.Contains(jp, `"vknTckn":"1111111111"`) {
-		t.Errorf("save jp = %s", jp)
-	}
-	if err := client.SaveUser(context.Background(), nil); err == nil {
-		t.Fatal("expected nil user error")
-	}
-
 	recipient, err := client.LookupRecipient(context.Background(), "1111111111")
 	if err != nil {
 		t.Fatal(err)
@@ -541,7 +528,7 @@ func TestGetUserSaveUserAndLookupRecipient(t *testing.T) {
 	if recipient.Unvan != "ALICI" || recipient.Adi != "Ali" || recipient.Soyadi != "Veli" {
 		t.Errorf("recipient = %#v", recipient)
 	}
-	cmd, page, jp = dispatchForm(t, portal.last())
+	cmd, page, jp := dispatchForm(t, portal.last())
 	assertEqual(t, "lookup cmd", cmd, "SICIL_VEYA_MERNISTEN_BILGILERI_GETIR")
 	assertEqual(t, "lookup page", page, "RG_BASITFATURA")
 	assertEqual(t, "lookup jp", jp, `{"vknTcknn":"1111111111"}`)

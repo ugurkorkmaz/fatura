@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
 type logCollector struct {
@@ -185,48 +182,6 @@ func TestPortalBusyRetryOnlyForReadOnlyCommands(t *testing.T) {
 	}
 	if createCalls != 1 {
 		t.Fatalf("createCalls = %d, mutation must not be retried", createCalls)
-	}
-}
-
-func TestGetDownloadURL(t *testing.T) {
-	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
-		t.Errorf("GetDownloadURL must not hit the network")
-		return dispatchError("unexpected")
-	})
-	client := NewClient(WithBaseURL(portal.URL))
-	client.setToken("tok-123")
-	rawURL, err := client.GetDownloadURL("ettn-1", ApprovalApproved, document.SelfEmployedReceipt)
-	if err != nil {
-		t.Fatalf("GetDownloadURL: %v", err)
-	}
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		t.Fatalf("parse URL: %v", err)
-	}
-	if parsed.Path != pathDownload {
-		t.Errorf("path = %q", parsed.Path)
-	}
-	q := parsed.Query()
-	if q.Get("token") != "tok-123" || q.Get("ettn") != "ettn-1" ||
-		q.Get("belgeTip") != "SERBEST MESLEK MAKBUZU" ||
-		q.Get("onayDurumu") != ApprovalApproved || q.Get("cmd") != downloadCommand {
-		t.Errorf("query = %v", q)
-	}
-	if portal.count() != 0 {
-		t.Fatalf("network requests = %d, want 0", portal.count())
-	}
-	if _, err := client.GetDownloadURL("", ApprovalApproved); err == nil {
-		t.Fatal("expected blank ettn error")
-	}
-	if _, err := client.GetDownloadURL("ettn", "bad"); err == nil {
-		t.Fatal("expected approval status error")
-	}
-	if _, err := client.GetDownloadURL("ettn", ApprovalApproved, document.Type(999999)); err == nil {
-		t.Fatal("expected unsupported type error")
-	}
-	loggedOut := NewClient(WithBaseURL(portal.URL))
-	if _, err := loggedOut.GetDownloadURL("ettn", ApprovalApproved); !errors.Is(err, ErrNotLoggedIn) {
-		t.Fatalf("expected ErrNotLoggedIn, got %v", err)
 	}
 }
 

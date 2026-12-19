@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are provided for the latest `v1.x` release on `main`.
+Security fixes are provided for the latest major release on `main`.
 
 ## Reporting a vulnerability
 
@@ -21,8 +21,7 @@ Include:
 - Never commit portal credentials, session tokens, or `.env` files.
 - Pass credentials through environment variables or a secret manager.
 - The library keeps tokens in memory only and masks tokens in network error
-  URLs, but returned URLs from `GetDownloadURL` contain the live token. Do not
-  log or share them.
+  URLs. Use `DownloadDocument` instead of building token-bearing URLs yourself.
 - Cross-host HTTP redirects are refused, and token query parameters are
   stripped from `Referer` on same-host redirects.
 - `WithLogger` events contain metadata and redacted errors only; review custom

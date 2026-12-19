@@ -565,18 +565,6 @@ pdfBytes, err := client.DownloadDocument(
 )
 ```
 
-Tarayıcıya veya başka bir indiriciye vermek üzere bir URL'ye ihtiyacınız varsa
-`GetDownloadURL` kullanın. Ağ isteği yapmaz:
-
-```go
-downloadURL, err := client.GetDownloadURL(
-    ettn, fatura.ApprovalApproved, document.Invoice,
-)
-```
-
-> **Güvenlik uyarısı:** döndürülen URL etkin oturum belirtecinizi içerir. Onu
-> gizli tutun; günlüklere yazmayın veya paylaşmayın.
-
 İndirmeler hakkında bilmeye değer şeyler:
 
 - Portal her belge için `Content-Type: application/json` gönderir — ZIP'ler ve
@@ -906,9 +894,8 @@ if err != nil {
 fmt.Println(updated.TelNo, updated.EPostaAdresi)
 ```
 
-Gerçekten eksiksiz bir kullanıcı modeliniz olduğunda `SaveUser` hâlâ
-kullanılabilir. `UpdateUser`'ı tercih edin; geri çağırmada bir alanı `""` olarak
-ayarlarsanız o alanı bilerek temizlemiş olursunuz ve `VknTckn` her zaman
+`UpdateUser` tek kullanıcı kaydetme yoludur: geri çağırmada bir alanı `""`
+olarak ayarlarsanız o alanı bilerek temizlemiş olursunuz ve `VknTckn` her zaman
 portaldaki mevcut kayıttan korunur.
 
 ### VKN/TCKN ile alıcı sorgulama
@@ -1038,12 +1025,6 @@ for _, req := range requests {
   edildi.
 - `Method`: yalnızca itiraz talepleri için doldurulur.
 - Eksik alanlar güvenli varsayılanlar alır (`FATURA`, `"0"`, `""`).
-
-Ham JSON satırlarına ihtiyacınız varsa `ListRequests` hâlâ onları döndürür:
-
-```go
-raw, err := client.ListRequests(ctx, start, end)
-```
 
 ## SMS ve HSM ile imzalama
 
@@ -1205,8 +1186,6 @@ Birkaç çalıştırılabilir örnek dahildir:
   portalına karşı yapılandırılmış istek/yeniden deneme günlüklemesini gösterir.
 - [`examples/incoming`](../../examples/incoming): içinde bulunulan ayın portaldan ve
   harici entegratörlerden gelen belgelerini listeler (salt okunur).
-- [`examples/pdf`](../../examples/pdf): portal HTML'ini indirir ve yerel Chrome/Chromium
-  ile PDF'e çevirir (isteğe bağlı adaptör; ek Go bağımlılığı yok).
 - [`examples/update`](../../examples/update): var olan bir taslak faturayı ETTN'si ve
   belge numarasıyla `UpdateInvoice` kullanarak yerinde günceller.
 - [`examples/taxes`](../../examples/taxes): TEVKIFAT, isimli vergiler, IADE ve
@@ -1220,10 +1199,6 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 
 # Offline payload calculation
 go run ./examples/receipts
-
-# Optional portal HTML -> PDF conversion with local Chrome/Chromium
-FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
-  go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
 
 # Update an existing draft in place (portal)
 FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \

@@ -59,9 +59,9 @@ Kullanım riski size aittir.
 | Adıma düzenlenen belgeleri listelemek | `ListIncomingDocuments`, `ListIncomingExternal` |
 | Bir belgeyi ayrıntılı okumak | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
 | Portalın işlediği HTML'i görüntülemek | `GetDocumentHTML` |
-| Resmi ZIP paketini veya PDF'yi indirmek | `DownloadDocument`, `GetDownloadURL` |
+| Resmi ZIP paketini veya PDF'yi indirmek | `DownloadDocument` |
 | Bir taslağı silmek | `DeleteDrafts`, `CancelDraft` |
-| Kullanıcı bilgilerini okumak/güncellemek ve alıcı sorgulamak | `GetUser`, `UpdateUser`, `SaveUser`, `LookupRecipient` |
+| Kullanıcı bilgilerini okumak/güncellemek ve alıcı sorgulamak | `GetUser`, `UpdateUser`, `LookupRecipient` |
 | İptal/itiraz talepleri oluşturmak, listelemek ve yanıtlamak | `CreateCancellation`, `CreateObjectionRequest`, `CreateIncomingObjectionRequest`, `RespondToDisputeRequest`, `ListDisputeRequests` |
 | Belgeleri SMS veya HSM ile imzalamak | `GetSMSPhone`, `SendSMSCode`, `SignDrafts`, `SignDraftsWithHSM` |
 | Henüz yardımcısı olmayan bilinen bir portal komutunu göndermek | `Dispatch` |
@@ -72,9 +72,8 @@ Kullanım riski size aittir.
 Dürüstlük önemlidir, o yüzden madalyonun diğer yüzü de burada:
 
 - Bir HTML'den PDF motoru **paketlemez**. Portal bize HTML, ZIP ve PDF verir;
-  biz de bunları olduğu gibi size geri veririz. İsteğe bağlı
-  [`examples/pdf`](examples/pdf) örneği, Go bağımlılığı eklemeden yerel bir
-  Chrome/Chromium ile portal HTML'ini nasıl PDF'e çevireceğinizi gösterir.
+  biz de bunları olduğu gibi size geri veririz. Farklı bir biçime ihtiyacınız
+  varsa kütüphane dışındaki kendi araçlarınızı kullanın.
 - Protobuf API'lerini **uygulamaz**.
 - Portal komutlarını veya sayfa adlarını **tahmin etmez**. Yerleşik her şey
   doğrulanmış portal davranışına dayanır; bunun dışındakiler için var olduğunu
@@ -395,10 +394,6 @@ client := fatura.NewClient(
 - Farklı ana bilgisayarlara giden HTTP yönlendirmeleri reddedilir; aynı
   ana bilgisayardaki yönlendirmelerde `Referer` başlığındaki `token` sorgu
   parametresi çıkarılır.
-- `GetDownloadURL`, sorgu dizesinde **canlı belirtecinizi içeren** bir URL
-  döndürür. O URL'ye bir sır gibi davranın: günlüklere yazmayın, herkese açık
-  yerlere yapıştırmayın veya geçmiş/Referer yoluyla sızabileceği bir tarayıcıya
-  koymayın.
 - İndirmeyi istemcinin yapmasını ve belirteç taşıyan hataların otomatik olarak
   gizlenmesini istiyorsanız `DownloadDocument` kullanın.
 

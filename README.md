@@ -57,9 +57,9 @@ all applicable tax, accounting, and legal obligations. Use it at your own risk.
 | List documents issued to me | `ListIncomingDocuments`, `ListIncomingExternal` |
 | Read a document in detail | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
 | View the portal-rendered HTML | `GetDocumentHTML` |
-| Download the official ZIP package or PDF | `DownloadDocument`, `GetDownloadURL` |
+| Download the official ZIP package or PDF | `DownloadDocument` |
 | Delete a draft | `DeleteDrafts`, `CancelDraft` |
-| Read/update user info and look up a recipient | `GetUser`, `UpdateUser`, `SaveUser`, `LookupRecipient` |
+| Read/update user info and look up a recipient | `GetUser`, `UpdateUser`, `LookupRecipient` |
 | Create, list, and answer cancellation/objection requests | `CreateCancellation`, `CreateObjectionRequest`, `CreateIncomingObjectionRequest`, `RespondToDisputeRequest`, `ListDisputeRequests` |
 | Sign documents with SMS or HSM | `GetSMSPhone`, `SendSMSCode`, `SignDrafts`, `SignDraftsWithHSM` |
 | Send a known portal command that has no helper yet | `Dispatch` |
@@ -70,9 +70,8 @@ all applicable tax, accounting, and legal obligations. Use it at your own risk.
 Honesty is important, so here is the other side of the table:
 
 - It does **not** bundle an HTML-to-PDF engine. The portal gives us HTML, ZIP,
-  and PDF; we return those to you as-is. The optional [`examples/pdf`](examples/pdf)
-  shows how to convert portal HTML with a locally installed Chrome/Chromium
-  without adding a Go dependency.
+  and PDF; we return those to you as-is. Use your own tooling outside the
+  library if you need a different format.
 - It does **not** implement protobuf APIs.
 - It does **not** guess portal commands or page names. Everything built in is
   based on verified portal behavior; for anything else, use `Dispatch` with a
@@ -388,11 +387,8 @@ client := fatura.NewClient(
 - Tokens in network error URLs are masked before errors are returned/logged.
 - Cross-host HTTP redirects are refused, and the token query parameter is
   stripped from the `Referer` header on same-host redirects.
-- `GetDownloadURL` returns a URL that **contains your live token** in its query
-  string. Treat that URL as a secret: do not log it, paste it into public
-  places, or put it in a browser where it might leak through history/Referer.
-- Use `DownloadDocument` when you want the client to perform the download and
-  redact token-bearing errors automatically.
+- Use `DownloadDocument` so the client performs the download and redacts
+  token-bearing errors automatically.
 
 ## Detailed guides
 
