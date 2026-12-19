@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.8] - 2026-12-19
+
+### Fixed
+
+- Fixed the Go version badge URL in both READMEs (Shields.io endpoint is
+  `github/go-mod/go-version/...`, not `go.mod`).
+- Removed the Go Report Card badge because the external service now reports
+  itself as retired.
+
 ## [1.4.7] - 2026-12-19
 
 ### Changed
