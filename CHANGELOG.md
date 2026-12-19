@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.5] - 2026-12-19
+
+### Added
+
+- Status badges in English and Turkish READMEs: CI, coverage, fuzz workflow,
+  Go reference, Go version, latest release, license, and Go Report Card.
+
 ## [1.4.4] - 2026-12-19
 
 ### Added
