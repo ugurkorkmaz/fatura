@@ -1,7 +1,7 @@
 **🇬🇧 English README:** [README.md](README.md) · **🇹🇷 Türkçe** (bu sayfa)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-89.2%25-brightgreen)](#test-ve-katkı)
+[![Coverage](https://img.shields.io/badge/coverage-90.3%25-brightgreen)](#test-ve-katkı)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -38,7 +38,7 @@ olacak şekilde tasarlanmıştır.
 | Test veya üretim portalına giriş yapmak | `Login`, `LoginWithTestUser`, `Logout` |
 | Var olan bir belirteçle oturumu sürdürmek | `WithToken`, `SetToken`, `Token` |
 | Fatura, müstahsil makbuzu veya serbest meslek makbuzu taslağı oluşturmak | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
-| Var olan bir taslak faturayı güncellemek | `UpdateInvoice`, `UpdateDraft` |
+| Var olan taslak fatura veya makbuzları güncellemek | `UpdateInvoice`, `UpdateProducerReceipt`, `UpdateSelfEmployedReceipt`, `UpdateDraft` |
 | Portalın atadığı ETTN'yi almak | Oluşturma yöntemleri, ETTN'yi otomatik olarak çözümledikten sonra `*entity.CreatedDocument` döndürür |
 | Ağa hiç dokunmadan belgeleri hesaplamak ve doğrulamak | `Validate`, `ComputeTotals`, `PortalPayload` |
 | Taslakları ve oluşturulan belgeleri listelemek | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
@@ -726,6 +726,11 @@ if err := client.UpdateInvoice(ctx, invoice); err != nil {
     log.Fatal(err)
 }
 ```
+
+Aynı yerinde güncelleme müstahsil makbuzları için `UpdateProducerReceipt`
+(kimlik `uuid` olarak gönderilir), serbest meslek makbuzları için ise
+`UpdateSelfEmployedReceipt` (kimlik `ettn` olarak gönderilir) ile de çalışır.
+Her iki yöntem de makbuzda `Ettn` ve `DocumentNumber` alanlarını gerektirir.
 
 ### Faturaları listeleme
 
@@ -1592,6 +1597,24 @@ Ayrıntılı canlı doğrulama notları ve yazma testi çalıştırma rehberi
   bunları çalıştırın ve üretimde yazma akışlarına güvenmeden önce sonucu
   kaydedin.
 
+### Üretim kontrol listesi
+
+Gerçek faturalar için kütüphaneyi kullanmadan önce şu maddeleri kontrol edin:
+
+- Oluşturma işlemlerini portal hesabı başına tek bir çalışanda serileştirin.
+  ETTN çözümlemesi taslak anlık görüntülerini karşılaştırır; paralel
+  oluşturucular çakışabilir.
+- Hesap şifresini süreçlere yaymak yerine `WithToken` / `SetToken` tercih edin.
+- Context zaman aşımları kullanın ve `WithLogger` yapılandırın; ham indirmeleri
+  veya belirteçleri asla günlüklemeyin.
+- `ErrPortalBusy` yanıtını bekleme işareti olarak görün; değişiklik işlemleri
+  asla otomatik yeniden denenmez.
+- `ErrAmbiguousResult` aldığınızda belgeyi yeniden oluşturmadan önce
+  `Candidates` içine bakın veya `ListDrafts` çağırın.
+- Taslakları ve onay durumlarını portal ile düzenli olarak mutabık kılın.
+- Canlı testleri yalnızca yerelde çalıştırın (`FATURA_INTEGRATION_WRITE=1`);
+  CI/CD bunları asla çalıştırmaz.
+
 ## Test ve katkı
 
 Testleri severiz. Geceleri rahat uyumamızı sağlayan şey onlardır.
@@ -1613,6 +1636,7 @@ Fuzz testleri (tohum korpusu normal testlerin bir parçası olarak çalışır):
 go test -fuzz=FuzzPortalFieldHelpers ./entity -fuzztime=10s
 go test -fuzz=FuzzMoneyHelpers ./entity -fuzztime=10s
 go test -fuzz=FuzzInvoiceDetailDecode ./entity -fuzztime=10s
+go test -fuzz=FuzzInvoiceSpecialPayload ./entity -fuzztime=10s
 go test -fuzz=FuzzMarshalJP . -fuzztime=10s
 ```
 

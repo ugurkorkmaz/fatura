@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.7.0] - 2026-12-19
+
+### Added
+
+- `UpdateProducerReceipt` and `UpdateSelfEmployedReceipt` for in-place receipt
+  draft updates (`uuid` and `ettn` identifiers respectively), with validation,
+  tests, and live integration lifecycle steps.
+- Golden payload fixtures for TEVKIFAT and IADE invoices.
+- `FuzzInvoiceSpecialPayload` fuzz target for special invoice fields.
+- Production checklist in the English and Turkish READMEs.
+
+### Changed
+
+- Coverage rose to 90.3% for library packages; CI and `make cover-check` now
+  verify that README coverage badges match the measured value.
+- `CreateDraft` rejects producer/self-employed receipts carrying an ETTN, just
+  like invoices, to prevent accidental duplicate drafts.
+- Fuzz workflow and local fuzz targets include `FuzzInvoiceSpecialPayload`.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added

@@ -22,6 +22,8 @@ jobs:
           - pkg: ./entity
             fuzz: FuzzInvoiceDetailDecode
           - pkg: ./entity
+            fuzz: FuzzInvoiceSpecialPayload
+          - pkg: ./entity
             fuzz: FuzzReceiptDetailDecode
           - pkg: .
             fuzz: FuzzMarshalJP

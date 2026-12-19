@@ -70,27 +70,62 @@ func (c *Client) UpdateInvoice(ctx context.Context, invoice *entity.Invoice) err
 	return c.UpdateDraft(ctx, invoice)
 }
 
-// UpdateDraft updates an existing draft document. Currently invoices are
-// supported; pass an *entity.Invoice (or entity.Invoice) with Ettn and
-// DocumentNumber set. Other document models return ErrUnsupportedModel.
+// UpdateProducerReceipt updates an existing producer receipt (müstahsil
+// makbuzu) draft in place. Set receipt.Ettn and receipt.DocumentNumber to the
+// existing draft's identifiers; the other fields replace its content.
+func (c *Client) UpdateProducerReceipt(ctx context.Context, receipt *entity.ProducerReceipt) error {
+	return c.UpdateDraft(ctx, receipt)
+}
+
+// UpdateSelfEmployedReceipt updates an existing self-employed receipt (serbest
+// meslek makbuzu) draft in place. Set receipt.Ettn and receipt.DocumentNumber
+// to the existing draft's identifiers; the other fields replace its content.
+func (c *Client) UpdateSelfEmployedReceipt(ctx context.Context, receipt *entity.SelfEmployedReceipt) error {
+	return c.UpdateDraft(ctx, receipt)
+}
+
+// UpdateDraft updates an existing draft document in place. Pass a pointer or
+// value of entity.Invoice, entity.ProducerReceipt, or
+// entity.SelfEmployedReceipt with Ettn and DocumentNumber set. Other models
+// return ErrUnsupportedModel.
 func (c *Client) UpdateDraft(ctx context.Context, model any) error {
 	switch v := model.(type) {
 	case *entity.Invoice:
 		if v == nil {
 			return errors.New("fatura: invoice is required")
 		}
-		return c.updateInvoice(ctx, v)
+		return c.updateDocument(ctx,
+			"Invoice update validation failed", "faturaUuid", cmdInvoiceCreate,
+			v.Ettn, v.DocumentNumber, v.PortalPayload)
 	case entity.Invoice:
-		return c.updateInvoice(ctx, &v)
+		return c.UpdateDraft(ctx, &v)
+	case *entity.ProducerReceipt:
+		if v == nil {
+			return errors.New("fatura: producer receipt is required")
+		}
+		return c.updateDocument(ctx,
+			"Producer receipt update validation failed", "uuid", cmdProducerReceiptCreate,
+			v.Ettn, v.DocumentNumber, v.PortalPayload)
+	case entity.ProducerReceipt:
+		return c.UpdateDraft(ctx, &v)
+	case *entity.SelfEmployedReceipt:
+		if v == nil {
+			return errors.New("fatura: self-employed receipt is required")
+		}
+		return c.updateDocument(ctx,
+			"Self-employed receipt update validation failed", "ettn", cmdSelfEmployedCreate,
+			v.Ettn, v.DocumentNumber, v.PortalPayload)
+	case entity.SelfEmployedReceipt:
+		return c.UpdateDraft(ctx, &v)
 	default:
 		return fmt.Errorf("%w: %T", ErrUnsupportedModel, model)
 	}
 }
 
-func (c *Client) updateInvoice(ctx context.Context, invoice *entity.Invoice) error {
+func (c *Client) updateDocument(ctx context.Context, validationMessage, identifierKey string, cmd gibCommand, ettn, documentNumber string, buildPayload func() (map[string]any, error)) error {
 	issues := make([]entity.ValidationIssue, 0, 2)
-	ettn := strings.TrimSpace(invoice.Ettn)
-	documentNumber := strings.TrimSpace(invoice.DocumentNumber)
+	ettn = strings.TrimSpace(ettn)
+	documentNumber = strings.TrimSpace(documentNumber)
 	if ettn == "" {
 		issues = append(issues, entity.ValidationIssue{
 			Path:    "ettn",
@@ -109,16 +144,16 @@ func (c *Client) updateInvoice(ctx context.Context, invoice *entity.Invoice) err
 		})
 	}
 	if len(issues) > 0 {
-		return &entity.ValidationError{Message: "Invoice update validation failed", Issues: issues}
+		return &entity.ValidationError{Message: validationMessage, Issues: issues}
 	}
 
-	payload, err := invoice.PortalPayload()
+	payload, err := buildPayload()
 	if err != nil {
 		return err
 	}
-	payload["faturaUuid"] = ettn
+	payload[identifierKey] = ettn
 	payload["belgeNumarasi"] = documentNumber
-	_, err = c.runCommand(ctx, cmdInvoiceCreate, payload)
+	_, err = c.runCommand(ctx, cmd, payload)
 	return err
 }
 
@@ -172,6 +207,15 @@ func buildCreateSpec(model any) (createSpec, error) {
 		if v == nil {
 			return createSpec{}, errors.New("fatura: producer receipt is required")
 		}
+		if strings.TrimSpace(v.Ettn) != "" {
+			return createSpec{}, &entity.ValidationError{
+				Message: "Producer receipt validation failed",
+				Issues: []entity.ValidationIssue{{
+					Path:    "ettn",
+					Message: "ETTN is only used for updating an existing draft; use UpdateProducerReceipt or clear Ettn to create a new draft.",
+				}},
+			}
+		}
 		payload, err := v.PortalPayload()
 		if err != nil {
 			return createSpec{}, err
@@ -196,6 +240,15 @@ func buildCreateSpec(model any) (createSpec, error) {
 	case *entity.SelfEmployedReceipt:
 		if v == nil {
 			return createSpec{}, errors.New("fatura: self-employed receipt is required")
+		}
+		if strings.TrimSpace(v.Ettn) != "" {
+			return createSpec{}, &entity.ValidationError{
+				Message: "Self-employed receipt validation failed",
+				Issues: []entity.ValidationIssue{{
+					Path:    "ettn",
+					Message: "ETTN is only used for updating an existing draft; use UpdateSelfEmployedReceipt or clear Ettn to create a new draft.",
+				}},
+			}
 		}
 		payload, err := v.PortalPayload()
 		if err != nil {

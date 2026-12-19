@@ -3,6 +3,8 @@ package entity
 import (
 	"math"
 	"testing"
+
+	"github.com/ugurkorkmaz/fatura/entity/enum/tax"
 )
 
 func FuzzPortalFieldHelpers(f *testing.F) {
@@ -76,5 +78,34 @@ func FuzzReceiptDetailDecode(f *testing.F) {
 		if detail, err := DecodeSelfEmployedReceiptDetail(input, "etn"); err == nil {
 			_ = ToSelfEmployedReceiptDetail(detail.Raw, "etn")
 		}
+	})
+}
+
+func FuzzInvoiceSpecialPayload(f *testing.F) {
+	f.Add("TEVKIFAT", 613, 10.0, 1000.0, "080810100000", "GIB1")
+	f.Add("SATIS", 0, 10.0, 0.0, "", "")
+	f.Add("IADE", 0, 10.0, 0.0, "", "GIB2026000001416")
+	f.Add("OZELMATRAH", 0, 10.0, 1000.0, "", "")
+	f.Add("ISTISNA", 0, 10.0, 0.0, "080810100000", "")
+	f.Fuzz(func(t *testing.T, invoiceType string, withholdingCode int, taxRate, specialBase float64, gtip, returnNo string) {
+		line := InvoiceItem{
+			Name: "Fuzz", Quantity: 1, Unit: "C62", UnitPrice: 100, VATRate: 20,
+			WithholdingCode: withholdingCode, GTIP: gtip,
+			Taxes: []InvoiceTax{{Type: tax.Damga, Rate: taxRate}},
+		}
+		if invoiceType == "OZELMATRAH" {
+			line.SpecialBaseReason = 805
+			line.SpecialBaseAmount = specialBase
+		}
+		invoice := &Invoice{
+			Date: "05/09/2026", Time: "14:35:00", InvoiceType: invoiceType,
+			Buyer:     Buyer{TaxOrIdentityNumber: "11111111111", Title: "Fuzz"},
+			LineItems: []InvoiceItem{line},
+			ReturnItems: []InvoiceReturnItem{{
+				FaturaNo: returnNo, DuzenlenmeTarihi: "31/12/2026",
+			}},
+		}
+		_, _, _ = invoice.ComputeTotals()
+		_, _ = invoice.PortalPayload()
 	})
 }

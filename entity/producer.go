@@ -28,6 +28,10 @@ type ProducerReceiptTotals struct {
 // EARSIV_PORTAL_MUSTAHSIL_OLUSTUR command. ETTN/UUID and calculated document
 // totals are not included in the payload.
 type ProducerReceipt struct {
+	// Ettn is empty for new drafts. For UpdateProducerReceipt/UpdateDraft, set
+	// it to the ETTN of the existing draft together with DocumentNumber; the
+	// portal updates that draft in place. It is never sent by CreateDraft.
+	Ettn           string
 	DocumentNumber string
 	Date           string
 	Time           string

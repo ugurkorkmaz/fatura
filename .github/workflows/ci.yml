@@ -41,6 +41,17 @@ jobs:
           go tool cover -func=coverage.out | tail -1
           total=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
           awk -v t="$total" 'BEGIN { if (t+0 < 85) { print "Coverage below 85%: " t "%"; exit 1 } }'
+      - name: Coverage badge freshness
+        if: matrix.go-version == '1.24.x'
+        run: |
+          total=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
+          for readme in README.md README.tr.md; do
+            badge=$(grep -oE 'coverage-[0-9]+(\.[0-9]+)?%25' "$readme" | head -1 | sed -E 's/coverage-([0-9.]+)%25/\1/')
+            if [ "$badge" != "$total" ]; then
+              echo "::error file=$readme::Coverage badge $badge% does not match measured library coverage $total%"
+              exit 1
+            fi
+          done
       - name: Staticcheck
         if: matrix.go-version == 'stable'
         run: |
