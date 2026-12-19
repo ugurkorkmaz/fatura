@@ -153,6 +153,14 @@ func (c *Client) updateDocument(ctx context.Context, validationMessage, identifi
 	}
 	payload[identifierKey] = ettn
 	payload["belgeNumarasi"] = documentNumber
+	// Serialize with document creations on the same client: an update can
+	// change the draft's date and would otherwise appear as a new row in an
+	// in-flight create snapshot diff.
+	release, err := c.acquireDocumentLock(ctx, "UpdateDraft")
+	if err != nil {
+		return err
+	}
+	defer release()
 	_, err = c.runCommand(ctx, cmd, payload)
 	return err
 }
@@ -346,9 +354,6 @@ func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after [
 			created = append(created, row)
 		}
 	}
-	if len(created) == 1 {
-		return createdDocumentFromRow(created[0], spec.dateText), nil
-	}
 	if len(created) == 0 {
 		return nil, &AmbiguousResultError{
 			Command: spec.cmd.Name,
@@ -359,6 +364,10 @@ func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after [
 		}
 	}
 
+	// Always verify the new rows against the document we sent. Even a single
+	// new row may belong to another process that created a document between
+	// our two snapshots; returning its ETTN would silently attribute the wrong
+	// draft to the caller.
 	narrowed := make([]entity.Document, 0, len(created))
 	for _, row := range created {
 		if row.BuyerTaxOrIdentityNumber == spec.hint.BuyerTaxOrIdentityNumber &&
@@ -370,13 +379,19 @@ func resolveCreatedDocument(spec createSpec, before map[string]struct{}, after [
 	if len(narrowed) == 1 {
 		return createdDocumentFromRow(narrowed[0], spec.dateText), nil
 	}
+	message := fmt.Sprintf(
+		"the document may have been created, but the ETTN could not be uniquely identified: %d new records were found. "+
+			"The operation was stopped so as not to return a wrong ETTN; do not create it again, inspect the candidates.",
+		len(created),
+	)
+	if len(created) == 1 {
+		message = "the document may have been created, but the ETTN could not be uniquely identified: " +
+			"the only new record does not match the buyer and date of the document that was sent. " +
+			"The operation was stopped so as not to return a wrong ETTN; do not create it again, inspect the candidates."
+	}
 	return nil, &AmbiguousResultError{
-		Command: spec.cmd.Name,
-		Message: fmt.Sprintf(
-			"the document may have been created, but the ETTN could not be uniquely identified: %d new records were found. "+
-				"The operation was stopped so as not to return a wrong ETTN; do not create it again, inspect the candidates.",
-			len(created),
-		),
+		Command:    spec.cmd.Name,
+		Message:    message,
 		Candidates: created,
 	}
 }

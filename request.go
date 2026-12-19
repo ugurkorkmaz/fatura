@@ -109,6 +109,12 @@ func objectionCommonIssues(input ObjectionRequest) []entity.ValidationIssue {
 			Message: "Please enter the objection reason in the explanation field.",
 		})
 	}
+	if input.Method.String() == "" {
+		issues = append(issues, entity.ValidationIssue{
+			Path:    "method",
+			Message: "Objection method must be one of NOTER, TAAHHUTLU_MEKTUP, TELGRAF, or KEP.",
+		})
+	}
 	return issues
 }
 
@@ -148,9 +154,15 @@ func validateIncomingObjection(input IncomingObjectionRequest) error {
 }
 
 func validateDisputeResponse(input DisputeResponseInput) error {
-	issues := make([]entity.ValidationIssue, 0, 1)
+	issues := make([]entity.ValidationIssue, 0, 2)
 	if isBlank(input.DisputeID) {
 		issues = append(issues, entity.ValidationIssue{Path: "disputeId", Message: "Request ID cannot be empty."})
+	}
+	if input.Answer != entity.DisputeAnswerAccept && input.Answer != entity.DisputeAnswerReject {
+		issues = append(issues, entity.ValidationIssue{
+			Path:    "answer",
+			Message: "Answer must be \"1\" (accept) or \"2\" (reject).",
+		})
 	}
 	if input.Answer == entity.DisputeAnswerReject && isBlank(input.RejectionReason) {
 		issues = append(issues, entity.ValidationIssue{
@@ -374,9 +386,17 @@ func (c *Client) normalizeRequestList(cmd gibCommand, data json.RawMessage) (jso
 		}
 	}
 	if trimmed[0] != '[' {
+		if trimmed[0] == '{' {
+			if msg := rowErrorText(trimmed); msg != "" {
+				if isSessionErrorText(msg) {
+					c.clearToken()
+				}
+				return nil, commandMessageError(cmd, trimmed, msg)
+			}
+		}
 		// The portal may return a status text/object instead of an array; in
 		// this case the behavior is to return an empty list (actual errors are
-		// caught in the envelope layer).
+		// caught in the envelope layer or by the error-object check above).
 		return json.RawMessage("[]"), nil
 	}
 	var rows []json.RawMessage

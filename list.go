@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/ugurkorkmaz/fatura/entity"
@@ -202,6 +203,14 @@ func (c *Client) decodeIncomingExternalList(cmd gibCommand, data json.RawMessage
 		}
 	}
 	if trimmed[0] != '[' {
+		if trimmed[0] == '{' {
+			if msg := rowErrorText(trimmed); msg != "" {
+				if isSessionErrorText(msg) {
+					c.clearToken()
+				}
+				return nil, commandMessageError(cmd, trimmed, msg)
+			}
+		}
 		return []entity.IncomingExternalDocument{}, nil
 	}
 	var rows []json.RawMessage
@@ -241,8 +250,12 @@ func normalizeDateRange(start, end time.Time) (time.Time, time.Time, error) {
 	if start.IsZero() || end.IsZero() {
 		return time.Time{}, time.Time{}, errors.New("fatura: start and end dates are required")
 	}
-	s := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, start.Location())
-	e := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, end.Location())
+	// Dates are calendar days, not instants. Normalizing both ends to UTC
+	// midnight from their own calendar components keeps comparisons and
+	// 7-day chunking identical even when the caller passes times in different
+	// locations (for example deadline timestamps converted to another zone).
+	s := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+	e := time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
 	if e.Before(s) {
 		return time.Time{}, time.Time{}, errors.New("fatura: end date must not be before start date")
 	}
@@ -294,16 +307,38 @@ func (c *Client) decodeDocumentList(cmd gibCommand, data json.RawMessage) ([]ent
 		}
 	}
 	if trimmed[0] == '{' {
+		if msg := rowErrorText(trimmed); msg != "" {
+			if isSessionErrorText(msg) {
+				c.clearToken()
+			}
+			return nil, commandMessageError(cmd, trimmed, msg)
+		}
 		var wrapper struct {
 			Content json.RawMessage `json:"content"`
 			List    json.RawMessage `json:"list"`
 			Items   json.RawMessage `json:"items"`
 		}
 		if err := json.Unmarshal(trimmed, &wrapper); err == nil {
+			foundKey := false
 			for _, candidate := range []json.RawMessage{wrapper.Content, wrapper.List, wrapper.Items} {
-				if len(bytes.TrimSpace(candidate)) > 0 {
-					return c.decodeDocumentList(cmd, candidate)
+				if len(candidate) == 0 {
+					continue
 				}
+				foundKey = true
+				candidateTrimmed := bytes.TrimSpace(candidate)
+				if len(candidateTrimmed) == 0 || bytes.Equal(candidateTrimmed, []byte("null")) {
+					continue
+				}
+				if candidateTrimmed[0] == '"' {
+					var inner string
+					if json.Unmarshal(candidateTrimmed, &inner) == nil && strings.TrimSpace(inner) == "" {
+						continue
+					}
+				}
+				return c.decodeDocumentList(cmd, candidate)
+			}
+			if foundKey {
+				return []entity.Document{}, nil
 			}
 		}
 	}

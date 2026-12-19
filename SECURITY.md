@@ -23,6 +23,8 @@ Include:
 - The library keeps tokens in memory only and masks tokens in network error
   URLs, but returned URLs from `GetDownloadURL` contain the live token. Do not
   log or share them.
+- Cross-host HTTP redirects are refused, and token query parameters are
+  stripped from `Referer` on same-host redirects.
 - `WithLogger` events contain metadata and redacted errors only; review custom
   integrations before forwarding logs to third parties.
 - Live integration tests are opt-in via environment variables

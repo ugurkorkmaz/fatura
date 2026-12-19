@@ -81,9 +81,10 @@ func WithTimeout(timeout time.Duration) Option {
 
 // WithRetry sets the retry policy for read-only (idempotent) requests only.
 // attempts is the total number of attempts including the first one; backoff is
-// the initial wait duration and doubles on each attempt. Mutation commands such
-// as create, delete, and sign are always sent at most once, regardless of this
-// setting.
+// the initial wait duration and doubles on each attempt. Read-only requests
+// are retried on network errors and HTTP 429/5xx responses. Mutation commands
+// such as create, delete, and sign are always sent at most once, regardless of
+// this setting.
 func WithRetry(attempts int, backoff time.Duration) Option {
 	return func(c *Client) {
 		if attempts > 0 {
@@ -267,32 +268,49 @@ func (c *Client) endpoint(path string) string {
 	return c.baseURL + path
 }
 
-// acquireCreateLock serializes the document creation + ETTN resolution
-// sequence on the same client. This way snapshot differences from concurrent
-// creates on the same client do not get mixed up. Concurrency across different
+// acquireDocumentLock serializes document mutations that can change the draft
+// list (creation's snapshot diff and in-place updates) on the same client.
+// This way snapshot differences from concurrent creates or date-changing
+// updates on the same client do not get mixed up. Concurrency across different
 // clients/processes can still result in ambiguity errors.
-func (c *Client) acquireCreateLock(ctx context.Context) (func(), error) {
+func (c *Client) acquireDocumentLock(ctx context.Context, op string) (func(), error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	c.createOnce.Do(func() {
 		c.createSem = make(chan struct{}, 1)
 	})
+	if err := ctx.Err(); err != nil {
+		return nil, &APIError{
+			Op:      op,
+			Message: "context canceled before entering document mutation queue",
+			Err:     err,
+		}
+	}
 	select {
 	case c.createSem <- struct{}{}:
 		return func() { <-c.createSem }, nil
 	case <-ctx.Done():
 		return nil, &APIError{
-			Op:      "create",
-			Message: "context canceled while waiting in document creation queue",
+			Op:      op,
+			Message: "context canceled while waiting in document mutation queue",
 			Err:     ctx.Err(),
 		}
 	}
 }
 
+// acquireCreateLock serializes the document creation + ETTN resolution
+// sequence on the same client.
+func (c *Client) acquireCreateLock(ctx context.Context) (func(), error) {
+	return c.acquireDocumentLock(ctx, "create")
+}
+
 func sleepWithContext(ctx context.Context, delay time.Duration) error {
 	if delay <= 0 {
 		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	timer := time.NewTimer(delay)
 	defer timer.Stop()
@@ -305,8 +323,8 @@ func sleepWithContext(ctx context.Context, delay time.Duration) error {
 }
 
 // request sends a request to any HTTP endpoint of the portal. If retryable is
-// true and only a network error or HTTP 5xx occurs, it tries up to the
-// configured number of attempts with exponential backoff; business-rule
+// true and only a network error, HTTP 429, or HTTP 5xx occurs, it tries up to
+// the configured number of attempts with exponential backoff; business-rule
 // errors returned by the portal with HTTP 200 are not retried.
 func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page, callID string, retryable bool) ([]byte, error) {
 	if ctx == nil {
@@ -389,7 +407,7 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 			req.Header.Set("Referer", c.endpoint(referer))
 		}
 
-		resp, err := c.httpClient.Do(req)
+		resp, err := c.doHTTP(req)
 		if err != nil {
 			lastErr = &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: redactRequestError(err)}
 			if attempt < attempts && ctx.Err() == nil {
@@ -443,7 +461,8 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				apiErr.CallID = callID
 				apiErr.Attempts = attempt
 			}
-			if resp.StatusCode >= http.StatusInternalServerError && attempt < attempts && ctx.Err() == nil {
+			if (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) &&
+				attempt < attempts && ctx.Err() == nil {
 				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
 					logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
 					continue
@@ -456,6 +475,59 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 		return data, nil
 	}
 	return nil, lastErr
+}
+
+// doHTTP executes one HTTP request with a redirect policy that never
+// forwards credentials or token-bearing URLs to a different host:
+// cross-host redirects are refused, and the token query parameter is removed
+// from same-host Referer headers. This matters because the download endpoint
+// carries the session token in its query string. Caller-provided
+// CheckRedirect hooks are preserved and run after these safety checks.
+func (c *Client) doHTTP(req *http.Request) (*http.Response, error) {
+	base := c.httpClient
+	if base == nil {
+		base = http.DefaultClient
+	}
+	clone := *base
+	userCheck := base.CheckRedirect
+	clone.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) > 0 && next.URL != nil && via[0].URL != nil {
+			origin := via[0].URL
+			if !strings.EqualFold(origin.Host, next.URL.Host) {
+				return fmt.Errorf("fatura: refused cross-host redirect from %s to %s", origin.Host, next.URL.Host)
+			}
+			stripTokenFromReferer(next)
+		}
+		if userCheck != nil {
+			return userCheck(next, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return clone.Do(req)
+}
+
+func stripTokenFromReferer(req *http.Request) {
+	ref := req.Header.Get("Referer")
+	if ref == "" {
+		return
+	}
+	parsed, err := url.Parse(ref)
+	if err != nil {
+		if strings.Contains(ref, "token=") {
+			req.Header.Del("Referer")
+		}
+		return
+	}
+	query := parsed.Query()
+	if !query.Has("token") {
+		return
+	}
+	query.Del("token")
+	parsed.RawQuery = query.Encode()
+	req.Header.Set("Referer", parsed.String())
 }
 
 // redactRequestError removes the session token that may appear in URLs in
@@ -476,32 +548,37 @@ func redactRequestError(err error) error {
 				parsed.RawQuery = query.Encode()
 				redactedURL = parsed.String()
 			}
+		} else {
+			redactedURL = redactTokenText(redactedURL)
 		}
 		return &url.Error{Op: urlErr.Op, URL: redactedURL, Err: urlErr.Err}
 	}
-	text := err.Error()
-	if strings.Contains(text, "token=") {
-		// Rough but safe masking for wrapped errors other than url.Error.
-		var b strings.Builder
-		rest := text
-		for {
-			idx := strings.Index(rest, "token=")
-			if idx < 0 {
-				b.WriteString(rest)
-				break
-			}
-			b.WriteString(rest[:idx+len("token=")])
-			b.WriteString("***")
-			rest = rest[idx+len("token="):]
-			end := 0
-			for end < len(rest) && rest[end] != '&' && rest[end] != ' ' && rest[end] != '"' && rest[end] != '\'' && rest[end] != ')' {
-				end++
-			}
-			rest = rest[end:]
-		}
-		return errors.New(b.String())
+	if strings.Contains(err.Error(), "token=") {
+		return errors.New(redactTokenText(err.Error()))
 	}
 	return err
+}
+
+// redactTokenText masks the values of token= parameters in free-form text.
+func redactTokenText(text string) string {
+	var b strings.Builder
+	rest := text
+	for {
+		idx := strings.Index(rest, "token=")
+		if idx < 0 {
+			b.WriteString(rest)
+			break
+		}
+		b.WriteString(rest[:idx+len("token=")])
+		b.WriteString("***")
+		rest = rest[idx+len("token="):]
+		end := 0
+		for end < len(rest) && rest[end] != '&' && rest[end] != ' ' && rest[end] != '"' && rest[end] != '\'' && rest[end] != ')' {
+			end++
+		}
+		rest = rest[end:]
+	}
+	return b.String()
 }
 
 func exponentialBackoff(base time.Duration, attempt int) time.Duration {

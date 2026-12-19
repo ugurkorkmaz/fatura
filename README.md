@@ -240,7 +240,7 @@ All options are optional; the defaults are sensible. Here is what you can tune:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Chooses the environment when using `NewClient`. |
 | `WithTimeout(d)` | Sets the timeout for each HTTP request. Default: 30 seconds. |
-| `WithRetry(attempts, backoff)` | Retries read-only requests on network errors and HTTP 5xx responses. Default: 3 attempts, 500 ms initial backoff, doubling each time. |
+| `WithRetry(attempts, backoff)` | Retries read-only requests on network errors, HTTP 429, and HTTP 5xx responses. Default: 3 attempts, 500 ms initial backoff, doubling each time. |
 | `WithBusyRetry(attempts, backoff)` | Optionally retries read-only requests when the portal returns `ErrPortalBusy` (`Hata kodu: 4`). Default: disabled (1 attempt). Mutations are never retried. |
 | `WithLogger(logger)` | Receives safe structured events for requests and retries. |
 | `WithHTTPClient(httpClient)` | Lets you bring your own `*http.Client` (proxy, TLS, custom transport). |
@@ -274,9 +274,9 @@ never logged.
 Retry behavior is deliberately conservative because invoicing is a legal
 business:
 
-- **Read-only requests** may be retried on temporary network errors and HTTP
-  5xx responses. `WithBusyRetry` adds an opt-in retry for the portal's density
-  response.
+- **Read-only requests** may be retried on temporary network errors, HTTP 429,
+  and HTTP 5xx responses. `WithBusyRetry` adds an opt-in retry for the
+  portal's density response.
 - **Mutations** (creating, deleting, signing, creating/answering disputes) are
   always sent at most once. Sending a create request twice could produce two
   real invoices — nobody wants that.
@@ -355,6 +355,8 @@ makes a harmless `getUserMenu` request:
 
 - Tokens live in memory only; the library never writes them to disk.
 - Tokens in network error URLs are masked before errors are returned/logged.
+- Cross-host HTTP redirects are refused, and the token query parameter is
+  stripped from the `Referer` header on same-host redirects.
 - `GetDownloadURL` returns a URL that **contains your live token** in its query
   string. Treat that URL as a secret: do not log it, paste it into public
   places, or put it in a browser where it might leak through history/Referer.
@@ -1302,9 +1304,9 @@ err := client.CreateObjectionRequest(ctx, fatura.ObjectionRequest{
 })
 ```
 
-The reference date is sent as `dd/MM/yyyy`. `Ettn`, `ReferenceDocumentID`, the
-date, and `Explanation` are required; all missing fields are collected in
-`*entity.ValidationError`.
+The reference date is sent as `dd/MM/yyyy`. `Ettn`, `Method`,
+`ReferenceDocumentID`, the date, and `Explanation` are required; all missing
+fields are collected in `*entity.ValidationError`.
 
 ### Objection to a document issued to you
 
@@ -1343,8 +1345,10 @@ err = client.RespondToDisputeRequest(ctx, fatura.DisputeResponseInput{
 })
 ```
 
-Constants like `entity.DisputeAnswerAccept`, `entity.DisputeAnswerReject`, and
-`entity.DisputeStatusCreated` live in the `entity` package.
+`Answer` must be `entity.DisputeAnswerAccept` (`"1"`) or
+`entity.DisputeAnswerReject` (`"2"`). Constants like `entity.DisputeAnswerAccept`,
+`entity.DisputeAnswerReject`, and `entity.DisputeStatusCreated` live in the
+`entity` package.
 
 ### Listing requests
 
@@ -1429,8 +1433,8 @@ fmt.Println(string(data))
 
 A few things to keep in mind:
 
-- `nil` payload sends `{}`. `json.RawMessage`, valid JSON text, structs, and
-  maps are accepted.
+- `nil`, an empty string, or JSON `null` sends `{}`. `json.RawMessage`, other
+  valid JSON text, structs, and maps are accepted.
 - The portal validates `pageName`; using the wrong screen gives
   `"Bu işlem için yetkiniz yok"`.
 - For unknown commands, plain string responses are checked against failure
@@ -1515,6 +1519,7 @@ This is one of the most important parts of the library, so it gets extra care:
   (`0.615 → 62 kuruş`).
 - Values sent to the portal are always two-decimal, dot-separated strings
   (`"120.00"`).
+- Amounts outside the `int64` kuruş range are rejected instead of overflowing.
 - Portal responses in Turkish decimal format (`"1.234,56"`) are understood.
 - Amount/rate validation runs before any network call.
 
@@ -1533,9 +1538,10 @@ Here is what we learned so you do not have to:
 
 - **Portal assigns ETTN:** Creation responses do not include it; we resolve it
   by comparing before/after draft lists and return `*entity.CreatedDocument`.
-  If the difference is not unique, `*fatura.AmbiguousResultError` is returned;
-  the document may exist, so do not retry creation blindly. Creation requests
-  are not retried automatically.
+  New rows are also checked against the buyer and date we sent. If the
+  difference is not unique or does not match, `*fatura.AmbiguousResultError` is
+  returned; the document may exist, so do not retry creation blindly. Creation
+  requests are not retried automatically.
 - **Command/page mapping:** Each command works only with its own `pageName`;
   mappings are centralized in `commands.go`.
 - **Listing:** Ranges are split into 7-day chunks. `5000/30000` returns only
@@ -1547,8 +1553,10 @@ Here is what we learned so you do not have to:
   `hesaplananvSGK_PRIMTutari` (the others are `hesaplananv0003`,
   `hesaplananv9040`, `hesaplananv8001`).
 - **Invoice read:** Document totals come from the portal response;
-  `AdditionalTaxes` is always computed because the portal has no separate
-  field. Corrupt line values do not fail reads; they are safely clamped.
+  `AdditionalTaxes` and `Withholdings` are computed from the line fields when
+  the portal has no separate total. Line-level withholding, named tax, special
+  base, and GTIP fields are mapped. Corrupt line values do not fail reads; they
+  are safely clamped.
 - **SMM HTML defect:** The portal leaks a Java exception when rendering SMM
   HTML; the official PDF download path works.
 - **Downloads:** A wrong `belgeTip` silently returns an empty body; the library

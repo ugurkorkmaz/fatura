@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -243,6 +244,121 @@ func TestUpdateSelfEmployedReceiptSendsETTNAndPayload(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Errorf("calls = %d, want 2", calls)
+	}
+}
+
+func TestUpdateDraftSerializesWithInFlightCreateSnapshot(t *testing.T) {
+	oldEttn := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	newEttn := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	var mu sync.Mutex
+	docs := []map[string]any{{
+		"ettn": oldEttn, "belgeNumarasi": "OLD", "aliciVknTckn": "11111111111",
+		"aliciUnvanAdSoyad": "Ali Yılmaz", "belgeTarihi": "04-09-2026",
+		"belgeTuru": "FATURA", "onayDurumu": "Onaylanmadı",
+	}}
+	var events []string
+	createEntered := make(chan struct{})
+	releaseCreate := make(chan struct{})
+	var once sync.Once
+
+	client, _ := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		cmd := rec.Form.Get("cmd")
+		switch cmd {
+		case "EARSIV_PORTAL_TASLAKLARI_GETIR":
+			var payload map[string]any
+			_ = json.Unmarshal([]byte(rec.Form.Get("jp")), &payload)
+			mu.Lock()
+			events = append(events, "list:"+payload["baslangic"].(string))
+			rows := make([]map[string]any, 0, len(docs))
+			for _, doc := range docs {
+				if doc["belgeTarihi"] == "05-09-2026" {
+					copied := make(map[string]any, len(doc))
+					for k, v := range doc {
+						copied[k] = v
+					}
+					rows = append(rows, copied)
+				}
+			}
+			mu.Unlock()
+			return dispatchOK(rows)
+		case "EARSIV_PORTAL_FATURA_OLUSTUR":
+			var payload map[string]any
+			_ = json.Unmarshal([]byte(rec.Form.Get("jp")), &payload)
+			if uuid, ok := payload["faturaUuid"].(string); ok && uuid != "" {
+				mu.Lock()
+				events = append(events, "update:"+uuid)
+				for _, doc := range docs {
+					if doc["ettn"] == uuid {
+						doc["belgeTarihi"] = "05-09-2026"
+					}
+				}
+				mu.Unlock()
+				return dispatchOK("Faturanız başarıyla oluşturulmuştur")
+			}
+			mu.Lock()
+			events = append(events, "create")
+			docs = append(docs, map[string]any{
+				"ettn": newEttn, "belgeNumarasi": "NEW", "aliciVknTckn": "11111111111",
+				"aliciUnvanAdSoyad": "Ali Yılmaz", "belgeTarihi": "05-09-2026",
+				"belgeTuru": "FATURA", "onayDurumu": "Onaylanmadı",
+			})
+			mu.Unlock()
+			once.Do(func() { close(createEntered) })
+			<-releaseCreate
+			return dispatchOK("Faturanız başarıyla oluşturulmuştur")
+		default:
+			return dispatchError("unexpected")
+		}
+	})
+	client.setToken("tok")
+
+	type createResult struct {
+		doc *entity.CreatedDocument
+		err error
+	}
+	createDone := make(chan createResult, 1)
+	go func() {
+		doc, err := client.CreateInvoice(context.Background(), minimalInvoice())
+		createDone <- createResult{doc: doc, err: err}
+	}()
+	<-createEntered
+
+	updateDone := make(chan error, 1)
+	go func() {
+		inv := minimalInvoice()
+		inv.Ettn = oldEttn
+		inv.DocumentNumber = "OLD"
+		inv.Note = "date changed"
+		updateDone <- client.UpdateInvoice(context.Background(), inv)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	select {
+	case err := <-updateDone:
+		t.Fatalf("update completed while create snapshot was in flight: %v", err)
+	default:
+	}
+	close(releaseCreate)
+
+	result := <-createDone
+	if result.err != nil {
+		t.Fatalf("create failed: %v", result.err)
+	}
+	if result.doc == nil || result.doc.Ettn != newEttn {
+		t.Fatalf("created = %#v, want ETTN %s", result.doc, newEttn)
+	}
+	if err := <-updateDone; err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	wantEvents := []string{"list:05/09/2026", "create", "list:05/09/2026", "update:" + oldEttn}
+	if len(events) != len(wantEvents) {
+		t.Fatalf("events = %v, want %v", events, wantEvents)
+	}
+	for i := range wantEvents {
+		if events[i] != wantEvents[i] {
+			t.Fatalf("events = %v, want %v", events, wantEvents)
+		}
 	}
 }
 

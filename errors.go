@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/ugurkorkmaz/fatura/entity"
 )
@@ -195,8 +196,18 @@ type apiEnvelope struct {
 }
 
 func decodeEnvelope(op, command, page string, body []byte) (*apiEnvelope, error) {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, &APIError{
+			Op:       op,
+			Command:  command,
+			PageName: page,
+			Body:     truncateText(string(body), 4096),
+			Err:      errors.New("decode response: expected a JSON object"),
+		}
+	}
 	var env apiEnvelope
-	if err := json.Unmarshal(body, &env); err != nil {
+	if err := json.Unmarshal(trimmed, &env); err != nil {
 		return nil, &APIError{
 			Op:       op,
 			Command:  command,
@@ -453,5 +464,12 @@ func truncateText(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return s[:max] + "..."
+	if max <= 0 {
+		return "..."
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }

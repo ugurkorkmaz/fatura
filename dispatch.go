@@ -18,9 +18,9 @@ type jpRaw string
 // Dispatch runs any portal command directly. It is an escape hatch for
 // commands that do not have a dedicated library method.
 //
-// If payload is nil, "{}" is used; if it is json.RawMessage or valid JSON
-// text, it is sent as-is; for all other Go values, the result of json.Marshal
-// is written to the jp field.
+// If payload is nil, an empty string or JSON null, "{}" is used; if it is
+// json.RawMessage or valid JSON text, it is sent as-is; for all other Go
+// values, the result of json.Marshal is written to the jp field.
 func (c *Client) Dispatch(ctx context.Context, cmd, pageName string, payload any) (json.RawMessage, error) {
 	if strings.TrimSpace(cmd) == "" {
 		return nil, errors.New("fatura: command name is required")
@@ -194,7 +194,11 @@ func rawJSONString(data json.RawMessage) (string, bool) {
 // validateStringResponse decides success or failure with command-specific
 // rules for commands that return a plain string data field.
 func validateStringResponse(cmd gibCommand, data json.RawMessage, text string) error {
-	if documentCommands[cmd.Name] {
+	// HTML views are returned verbatim and may legitimately contain words
+	// such as "hata" or "başarısız" in user content. Plain (non-HTML) strings
+	// from the same command are error/status text and go through the regular
+	// checks below.
+	if documentCommands[cmd.Name] && strings.HasPrefix(strings.TrimLeftFunc(text, unicode.IsSpace), "<") {
 		return nil
 	}
 	if isSessionErrorText(text) {
@@ -258,8 +262,8 @@ func marshalJP(payload any) (string, error) {
 		return trimmed, nil
 	case string:
 		trimmed := strings.TrimSpace(p)
-		if trimmed == "" {
-			return "", nil
+		if trimmed == "" || trimmed == "null" {
+			return "{}", nil
 		}
 		if !json.Valid([]byte(trimmed)) {
 			return "", errors.New("string payload must be valid JSON; use a struct or json.RawMessage")
@@ -267,7 +271,7 @@ func marshalJP(payload any) (string, error) {
 		return trimmed, nil
 	case []byte:
 		trimmed := strings.TrimSpace(string(p))
-		if trimmed == "" {
+		if trimmed == "" || trimmed == "null" {
 			return "{}", nil
 		}
 		if !json.Valid(p) {

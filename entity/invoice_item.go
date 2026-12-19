@@ -105,10 +105,15 @@ func invoiceItemExtendedIssues(item InvoiceItem, index int, invoiceType string) 
 	if item.GTIP != "" && !isGTIP(item.GTIP) {
 		add(at("gtip"), "GTIP must be exactly 12 digits.")
 	}
+	seenTaxTypes := make(map[tax.Type]int, len(item.Taxes))
 	for taxIndex, entry := range item.Taxes {
 		prefix := at(fmt.Sprintf("taxes.%d", taxIndex))
 		if entry.Type.String() == "" {
 			add(prefix+".type", "Tax type must be a known portal tax code.")
+		} else if first, duplicate := seenTaxTypes[entry.Type]; duplicate {
+			add(prefix+".type", fmt.Sprintf("Duplicate tax type %s; it is already defined at taxes.%d.", entry.Type.String(), first))
+		} else {
+			seenTaxTypes[entry.Type] = taxIndex
 		}
 		if !isFinite(entry.Rate) || entry.Rate < 0 || entry.Rate > 100 {
 			add(prefix+".rate", "Tax rate must be a percentage between 0 and 100.")
@@ -367,16 +372,93 @@ func computeLineItemForRead(item InvoiceItem) ComputedInvoiceItem {
 	grossMinor, _ := ToMinor(quantity * unitPrice)
 	discountMinor, _ := ApplyPercent(grossMinor, clampPercent(item.DiscountRate))
 	netMinor := grossMinor - discountMinor
-	vatMinor, _ := ApplyPercent(netMinor, clampPercent(item.VATRate))
+	vatBaseMinor := netMinor
+	if item.SpecialBaseReason != 0 && isFinite(item.SpecialBaseAmount) && item.SpecialBaseAmount > 0 {
+		if baseMinor, err := ToMinor(item.SpecialBaseAmount); err == nil {
+			vatBaseMinor = baseMinor
+		}
+	}
+	vatMinor, _ := ApplyPercent(vatBaseMinor, clampPercent(item.VATRate))
 	additionalMinor, _ := ApplyPercent(netMinor, clampPercent(item.AdditionalTaxRate))
+
+	// Named taxes are read from the portal row; their stored amounts are
+	// authoritative. The withholding tax (KDV tevkifat) is computed from the
+	// final VAT when its amount is absent, matching the write calculation.
+	taxes := make([]ComputedInvoiceTax, len(item.Taxes))
+	taxVATMinor := int64(0)
+	withholdingMinor := int64(0)
+	for index, entry := range item.Taxes {
+		if entry.Type == tax.KDVTevkifat {
+			continue
+		}
+		amountMinor := int64(0)
+		if entry.Amount != 0 {
+			amountMinor, _ = ToMinor(entry.Amount)
+		} else {
+			amountMinor, _ = ApplyPercent(netMinor, clampPercent(entry.Rate))
+			if entry.Type == tax.OTV1ListeTevkifat {
+				if scaled, err := ToMinor(FromMinor(amountMinor) * quantity); err == nil {
+					amountMinor = scaled
+				}
+			}
+		}
+		if amountMinor < 0 {
+			amountMinor = 0
+		}
+		vatAmountMinor := int64(0)
+		if entry.VATAmount != 0 {
+			vatAmountMinor, _ = ToMinor(entry.VATAmount)
+		} else if entry.Type.HasVat() {
+			vatAmountMinor, _ = ApplyPercent(amountMinor, clampPercent(item.VATRate))
+		}
+		if vatAmountMinor < 0 {
+			vatAmountMinor = 0
+		}
+		taxVATMinor += vatAmountMinor
+		taxes[index] = ComputedInvoiceTax{
+			InvoiceTax:   entry,
+			TaxAmount:    FromMinor(amountMinor),
+			TaxVATAmount: FromMinor(vatAmountMinor),
+		}
+		if entry.Type.IsStoppage() || entry.Type.IsWithholding() {
+			withholdingMinor += amountMinor
+		}
+	}
+	finalVATMinor := vatMinor + taxVATMinor
+	for index, entry := range item.Taxes {
+		if entry.Type != tax.KDVTevkifat {
+			continue
+		}
+		amountMinor := int64(0)
+		if entry.Amount != 0 {
+			amountMinor, _ = ToMinor(entry.Amount)
+		} else {
+			amountMinor, _ = ApplyPercent(finalVATMinor, clampPercent(entry.Rate))
+		}
+		if amountMinor < 0 {
+			amountMinor = 0
+		}
+		taxes[index] = ComputedInvoiceTax{
+			InvoiceTax:   entry,
+			TaxAmount:    FromMinor(amountMinor),
+			TaxVATAmount: 0,
+		}
+		withholdingMinor += amountMinor
+	}
+	if withholdingMinor < 0 {
+		withholdingMinor = 0
+	}
 
 	return ComputedInvoiceItem{
 		InvoiceItem:         item,
 		GrossAmount:         FromMinor(grossMinor),
 		DiscountAmount:      FromMinor(discountMinor),
 		NetAmount:           FromMinor(netMinor),
-		VATAmount:           FromMinor(vatMinor),
+		VATAmount:           FromMinor(vatMinor + taxVATMinor),
 		AdditionalTaxAmount: FromMinor(additionalMinor),
+		TaxVATAmount:        FromMinor(taxVATMinor),
+		WithholdingAmount:   FromMinor(withholdingMinor),
+		Taxes:               taxes,
 	}
 }
 
