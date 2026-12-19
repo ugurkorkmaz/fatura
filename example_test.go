@@ -3,6 +3,7 @@ package fatura_test
 import (
 	"fmt"
 
+	"github.com/ugurkorkmaz/fatura"
 	"github.com/ugurkorkmaz/fatura/entity"
 )
 
@@ -48,6 +49,56 @@ func ExampleProducerReceipt_PortalPayload() {
 	fmt.Printf("line total=%.2f deductions=%.2f payable=%.2f\n",
 		totals.LineTotal, totals.TotalTaxes, totals.PayableAmount)
 	// Output: line total=1200.00 deductions=24.00 payable=1176.00
+}
+
+func ExampleInvoice_withholding() {
+	invoice := &entity.Invoice{
+		InvoiceType: "TEVKIFAT",
+		Buyer: entity.Buyer{
+			TaxOrIdentityNumber: "11111111111",
+			Title:               "EXAMPLE INC.",
+		},
+		LineItems: []entity.InvoiceItem{{
+			Name: "Bakım onarım", Quantity: 1, Unit: "C62", UnitPrice: 10000,
+			VATRate: 20, WithholdingCode: 613,
+		}},
+	}
+	_, totals, err := invoice.ComputeTotals()
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("grand total=%.2f withholdings=%.2f payable=%.2f\n",
+		totals.GrandTotal, totals.Withholdings, totals.PayableAmount)
+	// Output: grand total=12000.00 withholdings=1800.00 payable=10200.00
+}
+
+func ExampleFilterDocuments() {
+	docs := []entity.Document{
+		{
+			Ettn: "etn-1", DocumentNumber: "GIB-100", BuyerName: "Mehmet Yılmaz",
+			Date: "03/09/2026", DocumentType: "FATURA", ApprovalStatus: fatura.ApprovalNotApproved,
+		},
+		{
+			Ettn: "etn-2", DocumentNumber: "GIB-200", BuyerName: "Mehmet Kaya",
+			Date: "01/09/2026", DocumentType: "FATURA", ApprovalStatus: fatura.ApprovalApproved,
+		},
+	}
+	pending := fatura.FilterDocuments(docs).
+		OnlyUnsigned().
+		FindRecipientName("mehmet").
+		SortByDateDesc().
+		Limit(10, 0)
+	for _, doc := range pending.All() {
+		fmt.Println(doc.DocumentNumber)
+	}
+	// Output: GIB-100
+}
+
+func ExampleClient_SetToken() {
+	client := fatura.NewClient(fatura.WithToken("session-token"))
+	_ = client.SetToken("new-session-token")
+	fmt.Println(client.Token())
+	// Output: new-session-token
 }
 
 func ExampleSelfEmployedReceipt_PortalPayload() {

@@ -36,6 +36,7 @@ olacak şekilde tasarlanmıştır.
 | Ne yapmak istiyorum? | Kullanabilecekleriniz |
 | --- | --- |
 | Test veya üretim portalına giriş yapmak | `Login`, `LoginWithTestUser`, `Logout` |
+| Var olan bir belirteçle oturumu sürdürmek | `WithToken`, `SetToken`, `Token` |
 | Fatura, müstahsil makbuzu veya serbest meslek makbuzu taslağı oluşturmak | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
 | Var olan bir taslak faturayı güncellemek | `UpdateInvoice`, `UpdateDraft` |
 | Portalın atadığı ETTN'yi almak | Oluşturma yöntemleri, ETTN'yi otomatik olarak çözümledikten sonra `*entity.CreatedDocument` döndürür |
@@ -247,6 +248,7 @@ noktalar şunlar:
 | `WithHTTPClient(httpClient)` | Kendi `*http.Client` örneğinizi getirmenize izin verir (proxy, TLS, özel taşıma). |
 | `WithBaseURL(url)` | Portalın temel URL'sini değiştirir; testler ve `httptest` için harikadır. |
 | `WithUserAgent(ua)` | `User-Agent` başlığını değiştirir. Varsayılan: tarayıcı benzeri `DefaultUserAgent`. |
+| `WithToken(token)` | İstemciyi var olan bir oturum belirteciyle başlatır (boşluklar kırpılır); yeniden giriş yapmadan oturumu sürdürmek için kullanışlıdır. |
 
 İstemci eşzamanlı kullanıma güvenlidir. Her ağ yöntemi ilk argüman olarak
 `context.Context` alır; böylece istekleri iptal edebilir veya tüm bir işlemin
@@ -312,6 +314,21 @@ if err != nil {
 
 `LoginWithTestUser` ve `GetTestCredentials` yalnızca test ortamında çalışır;
 üretim ortamında ağa hiç çağrı yapmadan hata döndürürler.
+
+Başka bir süreç veya çalışan zaten geçerli bir portal belirtecine sahipse onu
+`WithToken` ile verin ya da var olan istemcide `SetToken` ile değiştirin:
+
+```go
+client := fatura.NewTestClient(fatura.WithToken(tokenFromStore))
+
+// Later, after another component refreshes the session:
+if err := client.SetToken(newToken); err != nil {
+    log.Fatal(err)
+}
+```
+
+`SetToken` baştaki/sondaki boşlukları kırpar ve boş bir belirteci mevcut
+oturumu değiştirmeden reddeder. Belirteç bellekte kalır ve asla günlüklenmez.
 
 ### Oturumun süresi dolduğunda
 
@@ -1641,7 +1658,10 @@ derlemeyi, vet'i, kütüphane paketleri için `-coverpkg=./entity/...,./` kullan
 eşiğiyle yarış testlerini, README eşitliğini, staticcheck'i, govulncheck'i denetler ve
 `integration` etiketli testleri yalnızca `-run '^$'` ile derler (ağ isteği
 yapmaz). Bir etiket itmesi (`v*`) sürüm iş akışını çalıştırır, eşleşen
-`CHANGELOG.md` girdisini doğrular ve yoksa bir GitHub sürümü oluşturur.
+`CHANGELOG.md` girdisini doğrular ve yoksa bir GitHub sürümü oluşturur. İş akışı
+action'ları commit SHA'larına sabitlenmiştir ve Dependabot tarafından aylık
+güncellenir; CodeQL, Go kodunu push, pull request ve haftalık zamanlamayla
+tarar.
 
 Güvenlik notları [SECURITY.md](SECURITY.md) dosyasında yaşar. Katkı kuralları
 (İngilizce dil kuralı dahil) [CONTRIBUTING.md](CONTRIBUTING.md) dosyasında
@@ -1662,6 +1682,12 @@ Birkaç çalıştırılabilir örnek dahildir:
   harici entegratörlerden gelen belgelerini listeler (salt okunur).
 - [`examples/pdf`](examples/pdf): portal HTML'ini indirir ve yerel Chrome/Chromium
   ile PDF'e çevirir (isteğe bağlı adaptör; ek Go bağımlılığı yok).
+- [`examples/update`](examples/update): var olan bir taslak faturayı ETTN'si ve
+  belge numarasıyla `UpdateInvoice` kullanarak yerinde günceller.
+- [`examples/taxes`](examples/taxes): TEVKIFAT, isimli vergiler, IADE ve
+  OZELMATRAH için çevrimdışı payload ve hesap özetleri yazdırır.
+- [`examples/filters`](examples/filters): zincirlenebilir belge filtreleme,
+  sıralama ve sınırlamayı çevrimdışı gösterir.
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1673,6 +1699,14 @@ go run ./examples/receipts
 # Optional portal HTML -> PDF conversion with local Chrome/Chromium
 FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
   go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
+
+# Update an existing draft in place (portal)
+FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
+  go run ./examples/update -ettn <ettn> -number GIB2026000005813 -note "New note"
+
+# Offline tax/return and filtering examples
+go run ./examples/taxes
+go run ./examples/filters
 ```
 
 ## Sıkça sorulan sorular
@@ -1681,9 +1715,10 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
 Hayır. `NewTestClient` ve `LoginWithTestUser` kullanın. Test portalı
 paylaşımlıdır ve meşgul olabilir, ama deneme yapmak için en güvenli yerdir.
 
-**Neden `entity.Invoice` yapısında ETTN yok?**
-Çünkü ETTN'yi portal atar ve istemcinin verdiği kimlikleri reddeder. Onu
-oluşturmadan sonra `entity.CreatedDocument` içinden alırsınız.
+**Neden `CreateInvoice` bir ETTN göndermiyor?**
+Çünkü ETTN'yi portal atar ve yeni taslaklarda istemcinin verdiği kimlikleri
+reddeder. Onu oluşturmadan sonra `entity.CreatedDocument` içinden alırsınız.
+`UpdateInvoice` için `Ettn` alanına var olan taslağın ETTN'sini koyun.
 
 **`CreateInvoice` `ErrAmbiguousResult` döndürürse ne olur?**
 Belge muhtemelen oluşturulmuştur, ancak portalın listesi yeni satırı benzersiz
@@ -1699,7 +1734,9 @@ kullanımı kolay girdiler hem de tam muhasebe aritmetiği verir.
 
 **Kütüphane PDF üretebilir mi?**
 Hayır ve bilerek değil. Portal bize resmi HTML, ZIP ve PDF çıktısı verir; biz de
-onları veririz. İstemcide üretilen sahte PDF'ler resmi belge olmaz.
+onları veririz. İsteğe bağlı `examples/pdf` adaptörü portal HTML'ini yerel
+Chrome/Chromium ile işleyebilir; istemcide üretilen sahte PDF'ler resmi belge
+olmaz.
 
 **Neden SMM HTML bir hata döndürüyor?**
 Bu bir portal hatasıdır. Veri için `GetSelfEmployedReceipt`, resmi PDF için

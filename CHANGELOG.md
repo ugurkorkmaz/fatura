@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.6.0] - 2026-12-19
+
+### Added
+
+- `WithToken` option and `SetToken` method for resuming an existing portal
+  session or handing over a token between processes/workers.
+- `examples/update`, `examples/taxes`, and `examples/filters` runnable
+  examples.
+- Godoc examples for withholding invoices, document filters, and token reuse;
+  expanded `doc.go` package overview.
+- CodeQL workflow, Dependabot configuration for GitHub Actions, and pinned
+  action commit SHAs across all workflows.
+
+### Changed
+
+- English and Turkish READMEs document token reuse, the new examples, and the
+  CI supply-chain setup.
+
 ## [1.5.1] - 2026-12-19
 
 ### Changed
