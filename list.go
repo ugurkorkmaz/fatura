@@ -149,6 +149,94 @@ func (c *Client) ListIncomingDocuments(ctx context.Context, start, end time.Time
 	return documents, nil
 }
 
+// IncomingExternalFilters are optional filters for ListIncomingExternal. An
+// empty field means "no filter".
+type IncomingExternalFilters struct {
+	SellerTaxOrIdentityNumber string
+	DocumentType              string
+	InvoiceNumber             string
+}
+
+// ListIncomingExternal lists documents issued to the current user through an
+// external integrator (the "Documents issued to me outside the portal" view).
+// It is separate from ListIncomingDocuments, which only covers documents
+// issued through the portal itself.
+func (c *Client) ListIncomingExternal(ctx context.Context, start, end time.Time, filters IncomingExternalFilters) ([]entity.IncomingExternalDocument, error) {
+	s, e, err := normalizeDateRange(start, end)
+	if err != nil {
+		return nil, err
+	}
+	payload := struct {
+		SellerTaxOrIdentityNumber string `json:"saticiVknTckn"`
+		DocumentType              string `json:"belgeTuru"`
+		InvoiceNumber             string `json:"faturaNo"`
+		Start                     string `json:"baslangic"`
+		End                       string `json:"bitis"`
+	}{
+		SellerTaxOrIdentityNumber: filters.SellerTaxOrIdentityNumber,
+		DocumentType:              filters.DocumentType,
+		InvoiceNumber:             filters.InvoiceNumber,
+		Start:                     s.Format("02/01/2006"),
+		End:                       e.Format("02/01/2006"),
+	}
+	data, err := c.runCommand(ctx, cmdIncomingExternal, payload)
+	if err != nil {
+		return nil, err
+	}
+	return c.decodeIncomingExternalList(cmdIncomingExternal, data)
+}
+
+func (c *Client) decodeIncomingExternalList(cmd gibCommand, data json.RawMessage) ([]entity.IncomingExternalDocument, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return []entity.IncomingExternalDocument{}, nil
+	}
+	if trimmed[0] == '"' {
+		var inner string
+		if err := json.Unmarshal(trimmed, &inner); err == nil {
+			innerTrimmed := bytes.TrimSpace([]byte(inner))
+			if len(innerTrimmed) > 0 && innerTrimmed[0] == '[' {
+				return c.decodeIncomingExternalList(cmd, json.RawMessage(inner))
+			}
+			return []entity.IncomingExternalDocument{}, nil
+		}
+	}
+	if trimmed[0] != '[' {
+		return []entity.IncomingExternalDocument{}, nil
+	}
+	var rows []json.RawMessage
+	if err := json.Unmarshal(trimmed, &rows); err != nil {
+		return nil, &APIError{
+			Op:       "ListIncomingExternal",
+			Command:  cmd.Name,
+			PageName: cmd.Page,
+			Body:     truncateText(string(trimmed), 2048),
+			Err:      fmt.Errorf("decode incoming external list: %w", err),
+		}
+	}
+	out := make([]entity.IncomingExternalDocument, 0, len(rows))
+	for _, row := range rows {
+		if msg := rowErrorText(row); msg != "" {
+			if isSessionErrorText(msg) {
+				c.clearToken()
+			}
+			return nil, commandMessageError(cmd, trimmed, msg)
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(row, &raw); err != nil {
+			return nil, &APIError{
+				Op:       "ListIncomingExternal",
+				Command:  cmd.Name,
+				PageName: cmd.Page,
+				Body:     truncateText(string(row), 2048),
+				Err:      fmt.Errorf("decode incoming external row: %w", err),
+			}
+		}
+		out = append(out, entity.ToIncomingExternalDocument(raw))
+	}
+	return out, nil
+}
+
 func normalizeDateRange(start, end time.Time) (time.Time, time.Time, error) {
 	if start.IsZero() || end.IsZero() {
 		return time.Time{}, time.Time{}, errors.New("fatura: start and end dates are required")

@@ -543,6 +543,26 @@ smmDocs, err := client.ListDrafts(ctx, start, end,
 | `ApprovalStatus` | `Onaylandı`, `Onaylanmadı`, etc. (defaults to `Onaylanmadı`). |
 | `RawJSON()` | Original JSON row, preserved for delete and signing requests. |
 
+### Listing incoming documents
+
+Documents issued to the current user come from two separate portal views:
+
+```go
+// Documents issued through the portal itself ("Adıma Kesilen Belgeler").
+incoming, err := client.ListIncomingDocuments(ctx, start, end)
+
+// Documents issued through an external integrator ("Portal Harici Adıma
+// Düzenlenen Belgeler"). All filters are optional; empty values mean no filter.
+external, err := client.ListIncomingExternal(ctx, start, end, fatura.IncomingExternalFilters{
+    SellerTaxOrIdentityNumber: "9999999999",
+    DocumentType:              "FATURA",
+    InvoiceNumber:             "ENT-2026-000042",
+})
+for _, doc := range external {
+    fmt.Println(doc.Ettn, doc.SellerName, doc.InvoiceNumber, doc.Date)
+}
+```
+
 ### Reading invoice details
 
 `GetInvoice` returns a typed `entity.InvoiceDetail`. Line amounts are safely

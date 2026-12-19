@@ -11,6 +11,7 @@ const (
 	pageProducerReceipt     = "RG_MUSTAHSIL"
 	pageSelfEmployedReceipt = "RG_SERBEST"
 	pageIncomingDrafts      = "RG_ALICI_TASLAKLAR"
+	pageIncomingIntegrator  = "RG_ALICI_ENTEGRATOR"
 	pageDisputeDrafts       = "RG_IPTALITIRAZTASLAKLAR"
 	pageUser                = "RG_KULLANICI"
 	pageSMSApproval         = "RG_SMSONAY"
@@ -43,6 +44,7 @@ var (
 	cmdDraftList         = gibCommand{Name: "EARSIV_PORTAL_TASLAKLARI_GETIR", Page: pageInteractiveDrafts}
 	cmdDraftListStandard = gibCommand{Name: "EARSIV_PORTAL_TASLAKLARI_GETIR", Page: pageDrafts}
 	cmdIncomingList      = gibCommand{Name: "EARSIV_PORTAL_ADIMA_KESILEN_BELGELERI_GETIR", Page: pageIncomingDrafts}
+	cmdIncomingExternal  = gibCommand{Name: "EARSIV_PORTAL_ENTEGRATOR_ADIMA_DUZENLENENLER_SORGULA", Page: pageIncomingIntegrator}
 
 	cmdInvoiceHTML    = gibCommand{Name: "EARSIV_PORTAL_FATURA_GOSTER", Page: pageDrafts}
 	cmdInvoiceDelete  = gibCommand{Name: "EARSIV_PORTAL_FATURA_SIL", Page: pageInteractiveDrafts}
@@ -99,6 +101,7 @@ var documentCommands = map[string]bool{
 var retryableCommands = map[string]bool{
 	cmdDraftList.Name:          true,
 	cmdIncomingList.Name:       true,
+	cmdIncomingExternal.Name:   true,
 	cmdDraftGet.Name:           true,
 	cmdProducerReceiptGet.Name: true,
 	cmdSelfEmployedGet.Name:    true,
