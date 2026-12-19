@@ -1,0 +1,20 @@
+[
+  {
+    "ettn": "ext-1111",
+    "belgeNumarasi": "GIB2026000000001",
+    "faturaNo": "ENT-2026-000042",
+    "saticiVknTckn": "9999999999",
+    "saticiUnvanAdSoyad": "Entegratör Satıcı A.Ş.",
+    "belgeTarihi": "03-09-2026",
+    "belgeTuru": "FATURA",
+    "onayDurumu": "Onaylandı"
+  },
+  {
+    "ettn": "ext-2222",
+    "belgeNumarasi": "GIB2026000000002",
+    "faturaNo": "ENT-2026-000043",
+    "saticiVknTckn": "1111111111",
+    "saticiUnvanAdSoyad": "",
+    "belgeTarihi": "04-09-2026"
+  }
+]

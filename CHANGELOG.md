@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- `ListIncomingExternal` with `IncomingExternalFilters` and typed
+  `entity.IncomingExternalDocument` rows for documents issued through external
+  integrators (`RG_ALICI_ENTEGRATOR`).
+- Fixture and tests for the incoming external listing payload, mapping,
+  defaults, and row errors.
+
+### Changed
+
+- README documents incoming document listing views.
+
 ## [1.3.1] - 2026-12-19
 
 ### Added
