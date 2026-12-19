@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.12] - 2026-12-19
+
+### Changed
+
+- Recorded the 2026-12-19 test portal write outage in `docs/verification.md`,
+  including reproduction from the portal's own web UI, alternate payloads, and
+  a GitHub-hosted runner.
+- Clarified in the English and Turkish README verification sections that the
+  test portal's `Hata kodu: 4` creation failure is currently portal-side.
+
 ## [1.4.11] - 2026-12-19
 
 ### Added

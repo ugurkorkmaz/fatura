@@ -1441,8 +1441,9 @@ Ayrıntılı canlı doğrulama notları ve yazma testi çalıştırma rehberi
   bilgisi, listeleme, alıcı sorgulama, ihtilaf listeleme, izin reddi sorgusu).
 - Canlı yazma kontrolleri (fatura ve her iki makbuz türü: oluştur → ETTN
   çözümleme → ayrıntı → HTML → indirme) `FATURA_INTEGRATION_WRITE=1` arkasında
-  uygulanmıştır, ancak test portalının geçici yoğunluk yanıtıyla
-  (`ErrPortalBusy` / `Hata kodu: 4`) engellenebilir. Portal erişilebilir olduğunda
+  uygulanmıştır, ancak test portalı 2026-12-19 itibarıyla kendi web arayüzünde
+  bile aynı yoğunluk yanıtını (`ErrPortalBusy` / `Hata kodu: 4`) döndürüyor
+  (bkz. [docs/verification.md](docs/verification.md)). Portal toparlandığında
   bunları çalıştırın ve üretimde yazma akışlarına güvenmeden önce sonucu
   kaydedin.
 
