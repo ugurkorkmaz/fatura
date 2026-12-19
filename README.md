@@ -1,7 +1,7 @@
 **🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-86.6%25-brightgreen)](#testing-and-contributing)
+[![Coverage](https://img.shields.io/badge/coverage-89.2%25-brightgreen)](#testing-and-contributing)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -36,9 +36,11 @@ easy to read, easy to test, and honest about what the portal can and cannot do.
 | --- | --- |
 | Log in to the test or production portal | `Login`, `LoginWithTestUser`, `Logout` |
 | Create invoice, producer receipt, or self-employed receipt drafts | `CreateInvoice`, `CreateProducerReceipt`, `CreateSelfEmployedReceipt`, `CreateDraft` |
+| Update an existing draft invoice | `UpdateInvoice`, `UpdateDraft` |
 | Get the ETTN assigned by the portal | Creation methods return `*entity.CreatedDocument` after resolving the ETTN automatically |
 | Calculate and validate documents without touching the network | `Validate`, `ComputeTotals`, `PortalPayload` |
 | List drafts and generated documents | `ListDrafts`, `WithHangiTip`, `WithDocumentType` |
+| Filter, sort, and limit listed documents | `FilterDocuments` and its chainable `DocumentList` helpers |
 | List documents issued to me | `ListIncomingDocuments`, `ListIncomingExternal` |
 | Read a document in detail | `GetInvoice`, `GetProducerReceipt`, `GetSelfEmployedReceipt`, `GetDocument` |
 | View the portal-rendered HTML | `GetDocumentHTML` |
@@ -54,8 +56,10 @@ easy to read, easy to test, and honest about what the portal can and cannot do.
 
 Honesty is important, so here is the other side of the table:
 
-- It does **not** generate PDFs from HTML. The portal gives us HTML, ZIP, and
-  PDF; we return those to you as-is.
+- It does **not** bundle an HTML-to-PDF engine. The portal gives us HTML, ZIP,
+  and PDF; we return those to you as-is. The optional [`examples/pdf`](examples/pdf)
+  shows how to convert portal HTML with a locally installed Chrome/Chromium
+  without adding a Go dependency.
 - It does **not** implement protobuf APIs.
 - It does **not** guess portal commands or page names. Everything built in is
   based on verified portal behavior; for anything else, use `Dispatch` with a
@@ -451,6 +455,82 @@ Unit codes come from UN/ECE Recommendation 20. A few common ones are `C62`
 (piece), `KGM` (kilogram), `LTR` (litre), `HUR` (hour), `DAY` (day). The
 `entity/enum/unit` package has helpers if you prefer constants over strings.
 
+### Special invoice types, return invoices, and named taxes
+
+Beyond the happy path, the invoice model covers the portal's special types:
+
+- **TEVKIFAT:** set `WithholdingCode` on lines (601-627 or 801-825). The rate
+  comes from `entity/enum/tax` and the withholding is subtracted from the
+  payable amount; the portal's `V9015` fields and top-level totals are filled.
+- **Named taxes:** add `entity.InvoiceTax` entries to a line. Taxes with
+  `HasVat()` add VAT on the tax amount; withholding/stopaj taxes are deducted
+  from the payable. `entity/enum/tax` lists every portal tax code.
+- **IADE:** populate `ReturnItems` with the original invoice number and date;
+  these are sent as `iadeTable`.
+- **OZELMATRAH:** set `SpecialBaseReason` (801-812) and `SpecialBaseAmount`;
+  the line's VAT is calculated on the special base.
+- **ISTISNA:** optional twelve-digit `GTIP` code per line.
+- **KONAKLAMAVERGISI / HKS / IHRACKAYITLI:** supported through the
+  `entity/enum/invoice` type values and the regular invoice fields.
+
+```go
+invoice := &entity.Invoice{
+    InvoiceType: "TEVKIFAT",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {
+            Name:            "Bakım onarım",
+            Quantity:        1,
+            Unit:            "C62",
+            UnitPrice:       10000,
+            VATRate:         20,
+            WithholdingCode: 613, // portal rate 90% of VAT
+        },
+        {
+            Name:      "Malzeme",
+            Quantity:  2,
+            Unit:      "C62",
+            UnitPrice: 500,
+            VATRate:   20,
+            Taxes: []entity.InvoiceTax{
+                {Type: tax.OTV1Liste, Rate: 10}, // named tax with VAT on tax
+            },
+        },
+    },
+}
+
+returnInvoice := &entity.Invoice{
+    InvoiceType: "IADE",
+    Buyer:       buyer,
+    LineItems:   lines,
+    ReturnItems: []entity.InvoiceReturnItem{
+        {FaturaNo: "GIB2026000001416", DuzenlenmeTarihi: "31/12/2026"},
+    },
+}
+
+specialBaseInvoice := &entity.Invoice{
+    InvoiceType: "OZELMATRAH",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {
+            Name: "Özel matrah kalemi", Quantity: 1, Unit: "C62", UnitPrice: 500,
+            VATRate: 20, SpecialBaseReason: 805, SpecialBaseAmount: 1000,
+        },
+    },
+}
+
+exemptInvoice := &entity.Invoice{
+    InvoiceType: "ISTISNA",
+    Buyer:       buyer,
+    LineItems: []entity.InvoiceItem{
+        {Name: "İhracat kalemi", Quantity: 1, Unit: "C62", UnitPrice: 1000, VATRate: 0, GTIP: "080810100000"},
+    },
+}
+```
+
+The calculated `InvoiceTotals` exposes `Withholdings` separately, and the
+consistency equation is `PayableAmount = GrandTotal − Withholdings`.
+
 ### Buyer, address, and contact details
 
 Use `Title` for a company and `FirstName`/`LastName` for a person. At least one
@@ -561,7 +641,7 @@ The equations that must hold:
 - `TaxBase = LineTotal − TotalDiscount`
 - `TotalTaxes = CalculatedVAT + AdditionalTaxes`
 - `GrandTotal = TaxBase + TotalTaxes`
-- `PayableAmount = GrandTotal`
+- `PayableAmount = GrandTotal − Withholdings`
 
 Tolerance is `1e-6`. An inconsistent override returns
 `*entity.ValidationError` without making a network request.
@@ -600,6 +680,28 @@ fmt.Printf("Portal line count: %d\n", len(payload["malHizmetTable"].([]any)))
 ```
 
 For a single line, `entity.ComputeLineItem(item)` is available too.
+
+### Updating an existing draft
+
+The portal's edit screen updates a draft in place: it sends the same create
+command with the draft's ETTN in `faturaUuid` and its document number in
+`belgeNumarasi`. `UpdateInvoice` (or the generic `UpdateDraft`) does the same.
+The draft keeps its ETTN and document number; the other fields replace its
+content. Updating is a mutation and is never retried automatically.
+
+```go
+invoice := &entity.Invoice{
+    Ettn:           "b1537ec7-020d-47e2-9bb7-8e2b72c441ad", // existing draft
+    DocumentNumber: "GIB2026000005813",
+    Buyer:          buyer,
+    LineItems:      lines,
+    Note:           "Güncellenmiş not",
+}
+
+if err := client.UpdateInvoice(ctx, invoice); err != nil {
+    log.Fatal(err)
+}
+```
 
 ### Listing invoices
 
@@ -652,6 +754,30 @@ Each row is an `entity.Document`:
 | `DocumentType` | `FATURA`, `MÜSTAHSİL MAKBUZU`, or `SERBEST MESLEK MAKBUZU` (default `FATURA`). |
 | `ApprovalStatus` | `Onaylandı`, `Onaylanmadı`, etc. (default `Onaylanmadı`). |
 | `RawJSON()` | Original portal JSON row, preserved for delete/sign requests. |
+
+### Filtering, sorting, and limiting rows
+
+`FilterDocuments` wraps the returned rows in an immutable `DocumentList`.
+Each step returns a new list; the original slice is never mutated. The helpers
+mirror the common portal list filters: `OnlyInvoices`,
+`OnlyProducerReceipts`, `OnlySelfEmployedReceipts`, `OnlyApproved`,
+`OnlyUnsigned`, `OnlyDeleted`, `OnlyCurrent`, `FindRecipientName`,
+`FindRecipientID`, `FindDocumentNumber`, `FindETTN`, `SortByDateAsc`,
+`SortByDateDesc`, and `Limit`. `All()` returns a plain `[]entity.Document`.
+
+```go
+pending := fatura.FilterDocuments(docs).
+    OnlyInvoices().
+    OnlyUnsigned().
+    FindRecipientName("mehmet").
+    SortByDateDesc().
+    Limit(20, 0).
+    All()
+
+for _, doc := range pending {
+    fmt.Println(doc.Ettn, doc.DocumentNumber, doc.BuyerName, doc.Date)
+}
+```
 
 ### Listing incoming documents
 
@@ -1445,7 +1571,7 @@ required:
 ```bash
 go build ./...
 go vet ./...
-go test -race -coverpkg=./... -covermode=atomic -coverprofile=coverage.out ./...
+go test -race -coverpkg=./entity/...,./ -covermode=atomic -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | tail -1
 gofmt -l .
 ```
@@ -1496,7 +1622,7 @@ dedicated test credentials, never production credentials. Alternatively set
 without repository secrets.
 
 GitHub Actions CI runs on Go 1.24.x and stable, checks formatting, build, vet,
-race tests with an 85% coverage threshold (using `-coverpkg=./...`),
+race tests with an 85% coverage threshold for the library packages (using `-coverpkg=./entity/...,./`),
 README parity, staticcheck, govulncheck, and compiles the integration-tagged
 tests. A tag push (`v*`) runs the release workflow, verifies the matching
 `CHANGELOG.md` entry, and creates a GitHub release if one does not exist.
@@ -1518,6 +1644,9 @@ Several runnable examples are included:
   against the test portal without exposing tokens.
 - [`examples/incoming`](examples/incoming): lists the current month's incoming
   portal and external integrator documents (read-only).
+- [`examples/pdf`](examples/pdf): downloads portal HTML and converts it to PDF
+  with a locally installed Chrome/Chromium (optional adapter; no extra Go
+  dependency).
 
 ```bash
 # Invoice flow (creates a real draft in the portal)
@@ -1525,6 +1654,10 @@ FATURA_USER=... FATURA_PASS=... FATURA_ENV=test go run ./examples/invoice
 
 # Offline payload calculation
 go run ./examples/receipts
+
+# Optional portal HTML -> PDF conversion with local Chrome/Chromium
+FATURA_USER=... FATURA_PASS=... FATURA_ENV=test \
+  go run ./examples/pdf -ettn <ettn> -status Onaylanmadı -out invoice.pdf
 ```
 
 ## Frequently asked questions

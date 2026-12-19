@@ -3,8 +3,11 @@ package entity
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ugurkorkmaz/fatura/entity/enum/tax"
 )
 
 // ReceiptInfo holds payment recording device (cash register) receipt
@@ -36,6 +39,7 @@ type InvoiceTotals struct {
 	AdditionalTaxes float64
 	TotalTaxes      float64
 	GrandTotal      float64
+	Withholdings    float64
 	PayableAmount   float64
 }
 
@@ -50,6 +54,7 @@ type InvoiceTotalsOverride struct {
 	AdditionalTaxes *float64
 	TotalTaxes      *float64
 	GrandTotal      *float64
+	Withholdings    *float64
 	PayableAmount   *float64
 }
 
@@ -58,6 +63,10 @@ type InvoiceTotalsOverride struct {
 // with kuruş precision. The ETTN/UUID field is intentionally absent; the
 // portal generates those fields itself.
 type Invoice struct {
+	// Ettn is empty for new drafts. For UpdateInvoice/UpdateDraft, set it to
+	// the ETTN of the existing draft together with DocumentNumber; the portal
+	// updates that draft in place. It is never sent by the creation methods.
+	Ettn           string
 	DocumentNumber string
 	// Date is dd/MM/yyyy, dd-MM-yyyy, or yyyy-MM-dd; today if empty.
 	Date string
@@ -76,6 +85,9 @@ type Invoice struct {
 	WaybillDate   string
 	Receipt       *ReceiptInfo
 	SpecialBase   *SpecialBase
+	// ReturnItems lists the original invoices returned by an IADE (return)
+	// invoice.
+	ReturnItems []InvoiceReturnItem
 }
 
 // InvoiceDetail is the invoice detail read from the
@@ -94,6 +106,7 @@ type InvoiceDetail struct {
 	LineItems      []ComputedInvoiceItem
 	Totals         InvoiceTotals
 	Note           string
+	ReturnItems    []InvoiceReturnItem
 	Raw            map[string]any
 }
 
@@ -117,9 +130,15 @@ func (i *Invoice) Validate() error {
 		add("buyer", "Either a title or a first/last name must be provided for the buyer.")
 	}
 
+	invoiceType := strings.ToUpper(strings.TrimSpace(i.InvoiceType))
+	if invoiceType == "" {
+		invoiceType = "SATIS"
+	}
+
 	if len(i.LineItems) == 0 {
 		add("lineItems", "Invoice must contain at least one line item.")
 	}
+	hasWithholding := false
 	for index, item := range i.LineItems {
 		at := func(field string) string { return fmt.Sprintf("lineItems.%d.%s", index, field) }
 		if strings.TrimSpace(item.Name) == "" {
@@ -143,6 +162,36 @@ func (i *Invoice) Validate() error {
 		if !isFinite(item.AdditionalTaxRate) || item.AdditionalTaxRate < 0 || item.AdditionalTaxRate > 100 {
 			add(at("additionalTaxRate"), "Additional tax rate must be a percentage between 0 and 100.")
 		}
+		if item.WithholdingCode != 0 {
+			hasWithholding = true
+		}
+		for _, entry := range item.Taxes {
+			if entry.Type == tax.KDVTevkifat {
+				hasWithholding = true
+			}
+		}
+		issues = append(issues, invoiceItemExtendedIssues(item, index, invoiceType)...)
+	}
+	if invoiceType == "TEVKIFAT" && !hasWithholding {
+		add("lineItems", "A TEVKIFAT invoice requires at least one line with a withholding code or KDVTevkifat tax.")
+	}
+
+	for index, item := range i.ReturnItems {
+		at := func(field string) string { return fmt.Sprintf("returnItems.%d.%s", index, field) }
+		if strings.TrimSpace(item.FaturaNo) == "" {
+			add(at("faturaNo"), "Return invoice number cannot be empty.")
+		}
+		if strings.TrimSpace(item.DuzenlenmeTarihi) == "" {
+			add(at("date"), "Return invoice date is required.")
+		} else if _, err := FormatPortalDate(item.DuzenlenmeTarihi); err != nil {
+			add(at("date"), "Return invoice date is not a valid date.")
+		}
+	}
+	if invoiceType == "IADE" && len(i.ReturnItems) == 0 {
+		add("returnItems", "A return (IADE) invoice requires at least one return item.")
+	}
+	if invoiceType != "IADE" && len(i.ReturnItems) > 0 {
+		add("returnItems", "Return items are only valid for invoiceType IADE.")
 	}
 
 	if i.SpecialBase != nil {
@@ -181,7 +230,15 @@ func (i *Invoice) ComputeTotals() ([]ComputedInvoiceItem, InvoiceTotals, error) 
 	if i == nil {
 		return nil, InvoiceTotals{}, singleIssueError("Invoice validation failed", "", "Invoice cannot be nil.")
 	}
-	return computeInvoiceTotals(i.LineItems)
+	return computeInvoiceTotalsForType(i.LineItems, i.effectiveInvoiceType())
+}
+
+func (i *Invoice) effectiveInvoiceType() string {
+	invoiceType := strings.ToUpper(strings.TrimSpace(i.InvoiceType))
+	if invoiceType == "" {
+		return "SATIS"
+	}
+	return invoiceType
 }
 
 // MergeAndVerifyTotals applies the partial totals override onto the computed
@@ -212,6 +269,9 @@ func MergeAndVerifyTotals(computed InvoiceTotals, override *InvoiceTotalsOverrid
 	if override.GrandTotal != nil {
 		merged.GrandTotal = *override.GrandTotal
 	}
+	if override.Withholdings != nil {
+		merged.Withholdings = *override.Withholdings
+	}
 	if override.PayableAmount != nil {
 		merged.PayableAmount = *override.PayableAmount
 	}
@@ -228,7 +288,7 @@ func MergeAndVerifyTotals(computed InvoiceTotals, override *InvoiceTotalsOverrid
 	check("taxBase", merged.TaxBase, merged.LineTotal-merged.TotalDiscount)
 	check("totalTaxes", merged.TotalTaxes, merged.CalculatedVAT+merged.AdditionalTaxes)
 	check("grandTotal", merged.GrandTotal, merged.TaxBase+merged.TotalTaxes)
-	check("payableAmount", merged.PayableAmount, merged.GrandTotal)
+	check("payableAmount", merged.PayableAmount, merged.GrandTotal-merged.Withholdings)
 
 	if len(issues) > 0 {
 		return InvoiceTotals{}, newValidationError(
@@ -254,7 +314,8 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines, computed, err := computeInvoiceTotals(i.LineItems)
+	invoiceType := i.effectiveInvoiceType()
+	lines, computed, err := computeInvoiceTotalsForType(i.LineItems, invoiceType)
 	if err != nil {
 		return nil, err
 	}
@@ -271,17 +332,21 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 	if i.CurrencyRate != nil {
 		currencyRate = formatJSFloat(*i.CurrencyRate)
 	}
-	invoiceType := i.InvoiceType
-	if invoiceType == "" {
-		invoiceType = "SATIS"
-	}
 	country := i.Buyer.Address.Country
 	if country == "" {
 		country = "Türkiye"
 	}
 
 	table := make([]any, 0, len(lines))
+	hasKDVWithholding := false
+	tevkifatBaseMinor := int64(0)
+	tevkifatVATMinor := int64(0)
+	tevkifatAmountMinor := int64(0)
 	for _, line := range lines {
+		ozelMatrah := "0.00"
+		if line.SpecialBaseReason != 0 || line.SpecialBaseAmount != 0 {
+			ozelMatrah = mustFormatAmount(line.SpecialBaseAmount)
+		}
 		row := map[string]any{
 			"malHizmet":         line.Name,
 			"miktar":            line.Quantity,
@@ -296,9 +361,51 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 			"kdvTutari":         mustFormatAmount(line.VATAmount),
 			"vergiOrani":        line.AdditionalTaxRate,
 			"vergininKdvTutari": mustFormatAmount(line.AdditionalTaxAmount),
-			"ozelMatrahTutari":  "0.00",
+			"ozelMatrahTutari":  ozelMatrah,
+		}
+		if line.WithholdingCode != 0 {
+			row["tevkifatKodu"] = strconv.Itoa(line.WithholdingCode)
+		}
+		if line.SpecialBaseReason != 0 {
+			row["ozelMatrahNedeni"] = line.SpecialBaseReason
+		}
+		if line.GTIP != "" {
+			row["gtip"] = line.GTIP
+		}
+		lineHasKDVWithholding := false
+		for _, entry := range line.Taxes {
+			code := entry.Type.String()
+			row["V"+code+"Orani"] = entry.Rate
+			row["V"+code+"Tutari"] = mustFormatAmount(entry.TaxAmount)
+			if entry.Type.HasVat() {
+				row["V"+code+"KdvTutari"] = mustFormatAmount(entry.TaxVATAmount)
+			}
+			if entry.Type == tax.KDVTevkifat {
+				lineHasKDVWithholding = true
+				hasKDVWithholding = true
+				amountMinor, _ := ToMinor(entry.TaxAmount)
+				tevkifatAmountMinor += amountMinor
+			}
+		}
+		if lineHasKDVWithholding {
+			baseMinor, _ := ToMinor(line.NetAmount)
+			vatMinor, _ := ToMinor(line.VATAmount)
+			tevkifatBaseMinor += baseMinor
+			tevkifatVATMinor += vatMinor
 		}
 		table = append(table, row)
+	}
+
+	iadeTable := make([]any, 0, len(i.ReturnItems))
+	for _, item := range i.ReturnItems {
+		returnDate, err := FormatPortalDate(item.DuzenlenmeTarihi)
+		if err != nil {
+			return nil, err
+		}
+		iadeTable = append(iadeTable, map[string]any{
+			"faturaNo":         item.FaturaNo,
+			"duzenlenmeTarihi": returnDate,
+		})
 	}
 
 	special := SpecialBase{}
@@ -307,7 +414,11 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 	}
 	taxType := special.TaxType
 	if taxType == "" {
-		taxType = " "
+		if hasKDVWithholding {
+			taxType = "V9015"
+		} else {
+			taxType = " "
+		}
 	}
 
 	not := i.Note
@@ -349,7 +460,7 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 		}
 	}
 
-	return map[string]any{
+	payload := map[string]any{
 		"belgeNumarasi": i.DocumentNumber,
 		"faturaTarihi":  date,
 		"saat":          clock,
@@ -379,7 +490,7 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 		"eposta":    i.Buyer.Contact.Email,
 		"websitesi": i.Buyer.Contact.Website,
 
-		"iadeTable":             []any{},
+		"iadeTable":             iadeTable,
 		"ozelMatrahTutari":      mustFormatAmount(special.Amount),
 		"ozelMatrahOrani":       special.Rate,
 		"ozelMatrahVergiTutari": mustFormatAmount(special.TaxAmount),
@@ -407,7 +518,13 @@ func (i *Invoice) PortalPayload() (map[string]any, error) {
 		"fisTipi":          receiptType,
 		"zRaporNo":         zReport,
 		"okcSeriNo":        cashRegister,
-	}, nil
+	}
+	if hasKDVWithholding {
+		payload["tevkifataTabiIslemTutar"] = FormatMinor(tevkifatBaseMinor)
+		payload["tevkifataTabiIslemKdv"] = FormatMinor(tevkifatVATMinor)
+		payload["hesaplananV9015"] = FormatMinor(tevkifatAmountMinor)
+	}
+	return payload, nil
 }
 
 func mustFormatAmount(value float64) string {
@@ -467,6 +584,15 @@ func ToInvoiceDetail(raw map[string]any, ettn string) InvoiceDetail {
 		},
 	}
 
+	returnItems := make([]InvoiceReturnItem, 0)
+	for _, entry := range asRawSlice(raw["iadeTable"]) {
+		row := asRawMap(entry)
+		returnItems = append(returnItems, InvoiceReturnItem{
+			FaturaNo:         strField(row, "faturaNo", ""),
+			DuzenlenmeTarihi: normalizeSummaryDateRaw(row, "duzenlenmeTarihi"),
+		})
+	}
+
 	return InvoiceDetail{
 		Ettn:           ettn,
 		DocumentNumber: strField(raw, "belgeNumarasi", ""),
@@ -479,6 +605,7 @@ func ToInvoiceDetail(raw map[string]any, ettn string) InvoiceDetail {
 		LineItems:      lineItems,
 		Totals:         totals,
 		Note:           strField(raw, "not", ""),
+		ReturnItems:    returnItems,
 		Raw:            raw,
 	}
 }
@@ -499,6 +626,7 @@ func portalInvoiceTotals(raw map[string]any, computed InvoiceTotals) InvoiceTota
 		AdditionalTaxes: computed.AdditionalTaxes,
 		TotalTaxes:      pick("vergilerToplami", computed.TotalTaxes),
 		GrandTotal:      pick("vergilerDahilToplamTutar", computed.GrandTotal),
+		Withholdings:    computed.Withholdings,
 		PayableAmount:   pick("odenecekTutar", computed.PayableAmount),
 	}
 }

@@ -4,7 +4,7 @@ This document records what has been verified against the GİB test portal
 (`https://earsivportaltest.efatura.gov.tr/`) and what remains to be verified
 before relying on write flows in production.
 
-Last updated: 2026-12-19 07:15 (Türkiye time).
+Last updated: 2026-12-19 07:58 (Türkiye time).
 
 ## Verified live (read-only)
 
@@ -30,10 +30,13 @@ portal's own web UI. Evidence gathered:
 
 - Library `CreateInvoice`, `CreateProducerReceipt`, and
   `CreateSelfEmployedReceipt` all returned `ErrPortalBusy` (`Hata kodu: 4`).
-- Manual GitHub Actions `Live Integration` run `50440292842` with
-  `write=true` and `allocate_test_user=true` passed the read-only checks but
-  all three creation tests failed with `Hata kodu: 4`. That run came from a
-  GitHub-hosted runner IP, not from the local network.
+- Manual GitHub Actions `Live Integration` runs (`50440292842` at 06:57 TR and
+  `50443564392` at 07:31 TR) with `write=true` and
+  `allocate_test_user=true` passed the read-only checks but all three creation
+  tests failed with `Hata kodu: 4`. Those runs came from a GitHub-hosted runner
+  IP, not from the local network.
+- A fresh local retry at 07:58 TR with allocated test user `33333319` also
+  returned `Hata kodu: 4` on `CreateInvoice`.
 - Driving the official test portal UI in Chromium with an allocated test user
   and submitting its own interactive invoice form produced the same `Hata kodu:
   4` response. The captured frontend payload (which includes `faturaUuid: ""`
@@ -67,6 +70,10 @@ successful live run when the portal is available:
 
 - Invoice and producer/self-employed receipt creation -> ETTN resolution ->
   detail read -> HTML view -> ZIP/PDF download.
+- In-place draft update (`UpdateInvoice` / `UpdateDraft`) and the live update
+  step in `TestIntegrationCreateInvoiceLifecycle`.
+- Return invoices (`IADE` / `ReturnItems`) and named tax/withholding/special
+  base payloads; these are covered by offline payload and calculation tests.
 - Draft deletion (`DeleteDrafts` / `CancelDraft`).
 - Cancellation/objection create/respond flows (preconditions require approved
   documents).
@@ -95,4 +102,6 @@ successful live run when the portal is available:
    code. Do not retry creation commands automatically (mutations are
    single-attempt by design); wait and retry later.
 4. Record the run date, account scope, commands, and any portal quirks in this
-   file and update the Verification status section in the README files.
+   file and update the Verification status section in the README files. The
+   invoice write lifecycle also verifies `UpdateInvoice` when the creation
+   command starts succeeding again.

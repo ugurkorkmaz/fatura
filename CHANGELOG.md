@@ -2,6 +2,38 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.5.0] - 2026-12-19
+
+### Added
+
+- `UpdateInvoice` and `UpdateDraft` for in-place draft updates using the
+  portal's `faturaUuid` + `belgeNumarasi` edit flow (ETTN validation, single
+  mutation attempt).
+- Return invoice support via `Invoice.ReturnItems` (sent as `iadeTable`), with
+  readback in `InvoiceDetail.ReturnItems`.
+- Named invoice taxes and withholdings: `InvoiceItem.Taxes` /
+  `entity.InvoiceTax` (all portal tax codes from `entity/enum/tax`),
+  `WithholdingCode` auto rates for TEVKIFAT invoices, KDV tevkifat top-level
+  totals, `InvoiceItem.SpecialBaseReason`/`SpecialBaseAmount` for OZELMATRAH,
+  `GTIP` for ISTISNA, `InvoiceTotals.Withholdings`, and
+  `invoice.KonaklamaVergisi`.
+- Chainable immutable `FilterDocuments` / `DocumentList` helpers for document
+  type, approval status, recipient, document number, ETTN, date sorting, and
+  limit/offset.
+- Optional `examples/pdf` adapter that converts portal HTML to PDF with a
+  locally installed Chrome/Chromium without adding a Go dependency.
+- Live invoice lifecycle now verifies `UpdateInvoice` when writes work.
+
+### Changed
+
+- Coverage measurement now targets library packages (`./entity/...,./`) and is
+  89.2%; example programs are excluded from the threshold.
+- English and Turkish READMEs document special invoice types, named taxes,
+  return invoices, draft updates, filtering, and the PDF example.
+- `docs/verification.md` records the 07:31 TR GitHub Actions and 07:58 TR local
+  retries: the test portal still returns `Hata kodu: 4` for creation, so live
+  write verification remains blocked on the portal backend.
+
 ## [1.4.12] - 2026-12-19
 
 ### Changed

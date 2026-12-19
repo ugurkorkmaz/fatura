@@ -22,30 +22,34 @@ const (
 	HksSatis
 	// marketplace commission
 	HksKomisyoncu
+	// accommodation tax
+	KonaklamaVergisi
 )
 
 // typeToString is a map that maps each invoice type to its string representation
 var typeToString = map[Type]string{
-	Satis:         "SATIS",
-	Iade:          "IADE",
-	Tevkifat:      "TEVKIFAT",
-	Istisna:       "ISTISNA",
-	OzelMatrah:    "OZELMATRAH",
-	IhracKayitli:  "IHRACKAYITLI",
-	HksSatis:      "HKSSATIS",
-	HksKomisyoncu: "HKSKOMISYONCU",
+	Satis:            "SATIS",
+	Iade:             "IADE",
+	Tevkifat:         "TEVKIFAT",
+	Istisna:          "ISTISNA",
+	OzelMatrah:       "OZELMATRAH",
+	IhracKayitli:     "IHRACKAYITLI",
+	HksSatis:         "HKSSATIS",
+	HksKomisyoncu:    "HKSKOMISYONCU",
+	KonaklamaVergisi: "KONAKLAMAVERGISI",
 }
 
 // typeToAlias is a map that maps each invoice type to its localized string representation
 var typeToAlias = map[Type]string{
-	Satis:         "Satış",
-	Iade:          "İade",
-	Tevkifat:      "Tevkifat",
-	Istisna:       "İstisna",
-	OzelMatrah:    "Özel Matrah",
-	IhracKayitli:  "İhraç Kayıtlı",
-	HksSatis:      "Hal Kayıt Sistemi Satışı",
-	HksKomisyoncu: "Hal Kayıt Sistemi Komisyoncu",
+	Satis:            "Satış",
+	Iade:             "İade",
+	Tevkifat:         "Tevkifat",
+	Istisna:          "İstisna",
+	OzelMatrah:       "Özel Matrah",
+	IhracKayitli:     "İhraç Kayıtlı",
+	HksSatis:         "Hal Kayıt Sistemi Satışı",
+	HksKomisyoncu:    "Hal Kayıt Sistemi Komisyoncu",
+	KonaklamaVergisi: "Konaklama Vergisi",
 }
 
 // typeToReasons is a map that maps each special tax base reason code to its description for OzelMatrah invoice types
