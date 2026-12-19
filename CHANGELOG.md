@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.3] - 2026-12-19
+
+### Added
+
+- `README.tr.md`: complete Turkish translation of the documentation.
+- Prominent Turkish/English language links at the top of both README files.
+
 ## [1.4.2] - 2026-12-19
 
 ### Fixed

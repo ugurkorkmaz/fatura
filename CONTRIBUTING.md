@@ -5,7 +5,7 @@
 Use **English** for all repository communication and source text:
 
 - code comments and doc comments
-- documentation and README files
+- documentation and README files (except `README.tr.md`, which is the Turkish translation)
 - error messages owned by this library
 - commit messages, PR titles/descriptions, and review comments
 
