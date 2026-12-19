@@ -619,6 +619,85 @@ func ToInvoiceDetail(raw map[string]any, ettn string) InvoiceDetail {
 	}
 }
 
+// ToInvoice rebuilds an invoice input from a detail read from the portal.
+// Ettn and DocumentNumber are copied so the result can be reviewed and passed
+// to UpdateInvoice (for a draft) without retyping the document. Totals are
+// left nil so they are recalculated and validated from the line items when
+// the update payload is built.
+func (d InvoiceDetail) ToInvoice() *Invoice {
+	lines := make([]InvoiceItem, 0, len(d.LineItems))
+	for _, line := range d.LineItems {
+		item := line.InvoiceItem
+		if len(item.Taxes) > 0 {
+			item.Taxes = append([]InvoiceTax(nil), item.Taxes...)
+		}
+		lines = append(lines, item)
+	}
+	returnItems := append([]InvoiceReturnItem(nil), d.ReturnItems...)
+	var currencyRate *float64
+	if d.CurrencyRate != 0 {
+		rate := d.CurrencyRate
+		currencyRate = &rate
+	}
+	raw := d.Raw
+	invoice := &Invoice{
+		Ettn:           d.Ettn,
+		DocumentNumber: d.DocumentNumber,
+		Date:           d.Date,
+		Time:           d.Time,
+		Currency:       d.Currency,
+		CurrencyRate:   currencyRate,
+		InvoiceType:    d.InvoiceType,
+		Buyer:          d.Buyer,
+		LineItems:      lines,
+		Note:           d.Note,
+		OrderNumber:    strField(raw, "siparisNumarasi", ""),
+		OrderDate:      strings.TrimSpace(strField(raw, "siparisTarihi", "")),
+		WaybillNumber:  strField(raw, "irsaliyeNumarasi", ""),
+		WaybillDate:    strings.TrimSpace(strField(raw, "irsaliyeTarihi", "")),
+		ReturnItems:    returnItems,
+		Receipt:        receiptInfoFromRaw(raw),
+		SpecialBase:    specialBaseFromRaw(raw),
+	}
+	return invoice
+}
+
+func receiptInfoFromRaw(raw map[string]any) *ReceiptInfo {
+	number := strField(raw, "fisNo", "")
+	date := strings.TrimSpace(strField(raw, "fisTarihi", ""))
+	clock := strings.TrimSpace(strField(raw, "fisSaati", ""))
+	typ := strings.TrimSpace(strField(raw, "fisTipi", ""))
+	zReport := strField(raw, "zRaporNo", "")
+	cashRegister := strField(raw, "okcSeriNo", "")
+	if number == "" && date == "" && clock == "" && typ == "" && zReport == "" && cashRegister == "" {
+		return nil
+	}
+	return &ReceiptInfo{
+		Number:                   number,
+		Date:                     date,
+		Time:                     clock,
+		Type:                     typ,
+		ZReportNumber:            zReport,
+		CashRegisterSerialNumber: cashRegister,
+	}
+}
+
+func specialBaseFromRaw(raw map[string]any) *SpecialBase {
+	amount := numField(raw, "ozelMatrahTutari", 0)
+	rate := numField(raw, "ozelMatrahOrani", 0)
+	taxAmount := numField(raw, "ozelMatrahVergiTutari", 0)
+	taxType := strField(raw, "vergiCesidi", "")
+	if amount == 0 && rate == 0 && taxAmount == 0 && strings.TrimSpace(taxType) == "" {
+		return nil
+	}
+	return &SpecialBase{
+		Amount:    amount,
+		Rate:      rate,
+		TaxAmount: taxAmount,
+		TaxType:   taxType,
+	}
+}
+
 func portalInvoiceTotals(raw map[string]any, computed InvoiceTotals) InvoiceTotals {
 	pick := func(key string, fallback float64) float64 {
 		value, ok := raw[key]

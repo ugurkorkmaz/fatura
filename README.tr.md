@@ -1,7 +1,7 @@
 **🇬🇧 English README:** [README.md](README.md) · **🇹🇷 Türkçe** (bu sayfa)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-90.3%25-brightgreen)](#test-ve-katkı)
+[![Coverage](https://img.shields.io/badge/coverage-90.5%25-brightgreen)](#test-ve-katkı)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -242,7 +242,7 @@ noktalar şunlar:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | `NewClient` kullanırken ortamı seçer. |
 | `WithTimeout(d)` | Her HTTP isteği için zaman aşımını ayarlar. Varsayılan: 30 saniye. |
-| `WithRetry(attempts, backoff)` | Salt okunur istekleri ağ hatalarında, HTTP 429 ve HTTP 5xx yanıtlarında yeniden dener. Varsayılan: 3 deneme, 500 ms başlangıç beklemesi, her seferinde iki katına çıkar. |
+| `WithRetry(attempts, backoff)` | Salt okunur istekleri ağ hatalarında, HTTP 429 ve HTTP 5xx yanıtlarında yeniden dener; `Retry-After` başlığına uyar ve titreşimli (jitter) üstel bekleme kullanır. Varsayılan: 3 deneme, 500 ms temel bekleme, her seferinde iki katına çıkar. |
 | `WithBusyRetry(attempts, backoff)` | Portal `ErrPortalBusy` (`Hata kodu: 4`) döndürdüğünde salt okunur istekleri isteğe bağlı olarak yeniden dener. Varsayılan: devre dışı (1 deneme). Değişiklik işlemleri asla yeniden denenmez. |
 | `WithLogger(logger)` | İstekler ve yeniden denemeler için güvenli yapılandırılmış olaylar alır. |
 | `WithHTTPClient(httpClient)` | Kendi `*http.Client` örneğinizi getirmenize izin verir (proxy, TLS, özel taşıma). |
@@ -277,8 +277,11 @@ Faturalama yasal bir iş olduğu için yeniden deneme davranışı bilinçli ola
 temkinlidir:
 
 - **Salt okunur istekler** geçici ağ hatalarında, HTTP 429 ve HTTP 5xx
-  yanıtlarında yeniden denenebilir. `WithBusyRetry`, portalın yoğunluk yanıtı
-  için isteğe bağlı bir yeniden deneme ekler.
+  yanıtlarında yeniden denenebilir. Bekleme süresi eşit jitter ile iki katına
+  çıkar; sayısal veya HTTP tarihli `Retry-After` başlığı önceliklidir (beş
+  dakikayla sınırlanır ve bekleme context zaman aşımını aşacaksa yeniden
+  deneme atlanır). `WithBusyRetry`, portalın yoğunluk yanıtı için isteğe bağlı
+  bir yeniden deneme ekler.
 - **Değişiklik işlemleri** (oluşturma, silme, imzalama, iptal/itiraz talebi
   oluşturma/yanıtlama) her zaman en fazla bir kez gönderilir. Bir oluşturma
   isteğini iki kez göndermek iki gerçek fatura üretebilir — kimse bunu istemez.
@@ -725,6 +728,19 @@ invoice := &entity.Invoice{
     Note:           "Güncellenmiş not",
 }
 
+if err := client.UpdateInvoice(ctx, invoice); err != nil {
+    log.Fatal(err)
+}
+```
+
+Bir taslağı zaten `GetInvoice` ile okuduysanız `detail.ToInvoice()` ETTN, belge
+numarası, satırlar, vergiler ve isteğe bağlı alanları kopyalayarak yeni bir
+`*entity.Invoice` oluşturur (toplamlar yeniden hesaplanır). Alanları gözden
+geçirip değişikliklerinizi yapın ve `UpdateInvoice` yöntemine verin:
+
+```go
+invoice := detail.ToInvoice()
+invoice.Note = "Güncellenmiş not"
 if err := client.UpdateInvoice(ctx, invoice); err != nil {
     log.Fatal(err)
 }
@@ -1483,6 +1499,8 @@ if errors.As(err, &apiErr) {
 | --- | --- | --- |
 | `errors.Is(err, fatura.ErrNotLoggedIn)` | Hiç belirteç yok | `Login` çağırın |
 | `errors.Is(err, fatura.ErrSessionExpired)` | Portal oturumu bitti (sorguyla doğrulandı) | Yeniden giriş yapın |
+| `errors.Is(err, fatura.ErrTimeout)` | İstek zaman aşımını veya context süresini aştı | Zaman aşımını artırın ya da salt okunur çağrıları yeniden deneyin |
+| `errors.Is(err, fatura.ErrCanceled)` | Çağıranın context'i iptal edildi | İptal/son tarih yönetiminizi kontrol edin |
 | `errors.Is(err, fatura.ErrPortalBusy)` | Portal hız sınırlıyor (`Hata kodu: 4`) | Bekleyip sonra tekrar deneyin; değişiklik işlemleri otomatik yeniden denenmez |
 | `errors.Is(err, fatura.ErrAmbiguousResult)` | Taslak muhtemelen var, ETTN benzersiz değil | `Candidates` / `ListDrafts` içine bakın; körü körüne yeniden oluşturmayın |
 | `errors.Is(err, fatura.ErrPortalDefect)` | Portal HTML kusuru (genellikle SMM) | Ayrıntı/PDF indirmeyi kullanın |
@@ -1506,8 +1524,9 @@ if errors.As(err, &verr) {
 ```
 
 Ağ hataları, zaman aşımları ve beklenmeyen HTTP durumları da `*fatura.APIError`
-içine sarılır (`Err` altta yatan nedeni tutar) ve URL'lerdeki belirteç değerleri
-gizlenir.
+içine sarılır (`Err` altta yatan nedeni tutar). Zaman aşımları `ErrTimeout` ve
+`context.DeadlineExceeded` ile, iptal edilen context'ler `ErrCanceled` ve
+`context.Canceled` ile eşleşir. URL'lerdeki belirteç değerleri gizlenir.
 
 ## Tarihler, saatler ve para
 

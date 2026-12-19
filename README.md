@@ -1,7 +1,7 @@
 **🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-90.3%25-brightgreen)](#testing-and-contributing)
+[![Coverage](https://img.shields.io/badge/coverage-90.5%25-brightgreen)](#testing-and-contributing)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -240,7 +240,7 @@ All options are optional; the defaults are sensible. Here is what you can tune:
 | --- | --- |
 | `WithEnvironment(fatura.Test)` / `WithEnvironment(fatura.Production)` | Chooses the environment when using `NewClient`. |
 | `WithTimeout(d)` | Sets the timeout for each HTTP request. Default: 30 seconds. |
-| `WithRetry(attempts, backoff)` | Retries read-only requests on network errors, HTTP 429, and HTTP 5xx responses. Default: 3 attempts, 500 ms initial backoff, doubling each time. |
+| `WithRetry(attempts, backoff)` | Retries read-only requests on network errors, HTTP 429, and HTTP 5xx responses, honoring `Retry-After` and using jittered exponential backoff. Default: 3 attempts, 500 ms base backoff, doubling each time. |
 | `WithBusyRetry(attempts, backoff)` | Optionally retries read-only requests when the portal returns `ErrPortalBusy` (`Hata kodu: 4`). Default: disabled (1 attempt). Mutations are never retried. |
 | `WithLogger(logger)` | Receives safe structured events for requests and retries. |
 | `WithHTTPClient(httpClient)` | Lets you bring your own `*http.Client` (proxy, TLS, custom transport). |
@@ -275,8 +275,10 @@ Retry behavior is deliberately conservative because invoicing is a legal
 business:
 
 - **Read-only requests** may be retried on temporary network errors, HTTP 429,
-  and HTTP 5xx responses. `WithBusyRetry` adds an opt-in retry for the
-  portal's density response.
+  and HTTP 5xx responses. Backoff doubles with equal jitter, and a numeric or
+  HTTP-date `Retry-After` header takes precedence (capped at five minutes and
+  skipped when the wait would exceed the context deadline). `WithBusyRetry`
+  adds an opt-in retry for the portal's density response.
 - **Mutations** (creating, deleting, signing, creating/answering disputes) are
   always sent at most once. Sending a create request twice could produce two
   real invoices — nobody wants that.
@@ -717,6 +719,19 @@ invoice := &entity.Invoice{
     Note:           "Güncellenmiş not",
 }
 
+if err := client.UpdateInvoice(ctx, invoice); err != nil {
+    log.Fatal(err)
+}
+```
+
+If you already read a draft with `GetInvoice`, `detail.ToInvoice()` rebuilds an
+`*entity.Invoice` with the ETTN, document number, lines, taxes, and optional
+fields copied (totals are recalculated). Review the fields, make your changes,
+and pass it to `UpdateInvoice`:
+
+```go
+invoice := detail.ToInvoice()
+invoice.Note = "Güncellenmiş not"
 if err := client.UpdateInvoice(ctx, invoice); err != nil {
     log.Fatal(err)
 }
@@ -1469,6 +1484,8 @@ A quick map of the special errors:
 | --- | --- | --- |
 | `errors.Is(err, fatura.ErrNotLoggedIn)` | No token is set | Call `Login` |
 | `errors.Is(err, fatura.ErrSessionExpired)` | Portal session ended (confirmed by probe) | Log in again |
+| `errors.Is(err, fatura.ErrTimeout)` | Request exceeded the timeout or context deadline | Increase timeout or retry read-only calls |
+| `errors.Is(err, fatura.ErrCanceled)` | Caller context was canceled | Check your cancellation/deadline handling |
 | `errors.Is(err, fatura.ErrPortalBusy)` | Portal is throttling (`Hata kodu: 4`) | Wait and retry later; mutations are not auto-retried |
 | `errors.Is(err, fatura.ErrAmbiguousResult)` | Draft probably exists, ETTN not unique | Inspect `Candidates` / `ListDrafts`; do not blindly recreate |
 | `errors.Is(err, fatura.ErrPortalDefect)` | Portal HTML defect (usually SMM) | Use detail/PDF download |
@@ -1492,8 +1509,9 @@ if errors.As(err, &verr) {
 ```
 
 Network errors, timeouts, and unexpected HTTP statuses are wrapped in
-`*fatura.APIError` too (`Err` holds the underlying cause), and token values in
-URLs are redacted.
+`*fatura.APIError` too (`Err` holds the underlying cause). Timeouts match
+`ErrTimeout` and `context.DeadlineExceeded`; canceled contexts match
+`ErrCanceled` and `context.Canceled`. Token values in URLs are redacted.
 
 ## Dates, times, and money
 
