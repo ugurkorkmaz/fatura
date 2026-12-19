@@ -1504,7 +1504,9 @@ Manuel bir GitHub Actions iş akışı (`Live Integration`) bu kontrolleri
 `workflow_dispatch` ile de çalıştırabilir. `FATURA_TEST_USER` ve
 `FATURA_TEST_PASS` değerlerini depo sırları olarak yapılandırın ve `write`
 girdisinin `true` olup olmayacağını seçin. Yalnızca bu işe ayrılmış test kimlik
-bilgilerini kullanın, asla üretim kimlik bilgilerini kullanmayın.
+bilgilerini kullanın, asla üretim kimlik bilgilerini kullanmayın. Alternatif
+olarak `allocate_test_user` girdisini `true` yaparak depo sırrı olmadan
+`kullaniciOner` ile taze bir test kullanıcısı tahsis edebilirsiniz.
 
 GitHub Actions CI Go 1.24.x ve kararlı sürümde çalışır; biçimlendirmeyi,
 derlemeyi, vet'i, `-coverpkg=./...` kullanan %85 kapsam eşiğiyle yarış

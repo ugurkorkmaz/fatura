@@ -16,13 +16,21 @@ import (
 
 func integrationClient(t *testing.T) *Client {
 	t.Helper()
+	ctx := context.Background()
+	client := NewTestClient(WithTimeout(45 * time.Second))
 	username := os.Getenv("FATURA_TEST_USER")
 	password := os.Getenv("FATURA_TEST_PASS")
 	if username == "" || password == "" {
-		t.Skip("FATURA_TEST_USER and FATURA_TEST_PASS are not set; skipping live test")
+		if os.Getenv("FATURA_INTEGRATION_ALLOCATE") != "1" {
+			t.Skip("FATURA_TEST_USER and FATURA_TEST_PASS are not set (or set FATURA_INTEGRATION_ALLOCATE=1 to allocate a test user); skipping live test")
+		}
+		var err error
+		username, password, err = client.GetTestCredentials(ctx)
+		if err != nil {
+			t.Fatalf("allocate test credentials: %v", err)
+		}
 	}
-	client := NewTestClient(WithTimeout(45 * time.Second))
-	if err := client.Login(context.Background(), username, password); err != nil {
+	if err := client.Login(ctx, username, password); err != nil {
 		t.Fatalf("login: %v", err)
 	}
 	t.Cleanup(func() {
