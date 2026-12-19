@@ -39,6 +39,16 @@ var (
 	// its density/rate-limit error ("Yoğunluk sebebiyle işlem tamamlanamadı",
 	// error code 4). Business errors are not retried automatically.
 	ErrPortalBusy = errors.New("fatura: portal busy")
+
+	// ErrTimeout is returned (wrapped in an APIError) when a request attempt
+	// exceeds the client timeout or the caller's context deadline. The
+	// underlying cause still matches context.DeadlineExceeded.
+	ErrTimeout = errors.New("fatura: request timed out")
+
+	// ErrCanceled is returned (wrapped in an APIError) when the caller's
+	// context is canceled before or during a request. The underlying cause
+	// still matches context.Canceled.
+	ErrCanceled = errors.New("fatura: request canceled")
 )
 
 // AmbiguousResultError carries the situation where the ETTN could not be
@@ -130,6 +140,10 @@ func (e *APIError) Error() string {
 			b.WriteString(": portal defect")
 		} else if errors.Is(e.Err, ErrPortalBusy) {
 			b.WriteString(": portal busy")
+		} else if errors.Is(e.Err, ErrTimeout) {
+			b.WriteString(": request timed out")
+		} else if errors.Is(e.Err, ErrCanceled) {
+			b.WriteString(": request canceled")
 		} else if e.Message == "" {
 			b.WriteString(": ")
 			b.WriteString(e.Err.Error())

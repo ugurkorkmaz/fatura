@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,7 @@ const (
 	defaultTimeout      = 30 * time.Second
 	defaultRetryCount   = 3
 	defaultRetryBackoff = 500 * time.Millisecond
+	maxRetryAfterDelay  = 5 * time.Minute
 	maxResponseSize     = 64 << 20 // 64 MiB
 )
 
@@ -81,10 +84,12 @@ func WithTimeout(timeout time.Duration) Option {
 
 // WithRetry sets the retry policy for read-only (idempotent) requests only.
 // attempts is the total number of attempts including the first one; backoff is
-// the initial wait duration and doubles on each attempt. Read-only requests
-// are retried on network errors and HTTP 429/5xx responses. Mutation commands
-// such as create, delete, and sign are always sent at most once, regardless of
-// this setting.
+// the base delay and doubles on each attempt, with equal jitter applied so
+// concurrent clients do not retry in lockstep. A Retry-After response header
+// on HTTP 429/5xx responses takes precedence over the computed backoff.
+// Read-only requests are retried on network errors and HTTP 429/5xx
+// responses. Mutation commands such as create, delete, and sign are always
+// sent at most once, regardless of this setting.
 func WithRetry(attempts int, backoff time.Duration) Option {
 	return func(c *Client) {
 		if attempts > 0 {
@@ -107,8 +112,8 @@ func WithLogger(logger Logger) Option {
 
 // WithBusyRetry sets the retry policy for read-only commands when the portal
 // returns its business-level density/rate-limit error (ErrPortalBusy).
-// attempts includes the first request; backoff is the initial wait and doubles
-// on each attempt. Mutations are never retried.
+// attempts includes the first request; backoff is the base wait and doubles
+// on each attempt, with equal jitter applied. Mutations are never retried.
 func WithBusyRetry(attempts int, backoff time.Duration) Option {
 	return func(c *Client) {
 		if attempts > 0 {
@@ -324,8 +329,9 @@ func sleepWithContext(ctx context.Context, delay time.Duration) error {
 
 // request sends a request to any HTTP endpoint of the portal. If retryable is
 // true and only a network error, HTTP 429, or HTTP 5xx occurs, it tries up to
-// the configured number of attempts with exponential backoff; business-rule
-// errors returned by the portal with HTTP 200 are not retried.
+// the configured number of attempts with jittered exponential backoff (or the
+// server's Retry-After delay when provided); business-rule errors returned by
+// the portal with HTTP 200 are not retried.
 func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, referer, accept, op, command, page, callID string, retryable bool) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -379,7 +385,7 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				}
 				return nil, lastErr
 			}
-			apiErr := &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: err}
+			apiErr := &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: classifyRequestError(ctx, err)}
 			logEvent("error", "request", attempt, 0, started, apiErr)
 			return nil, apiErr
 		}
@@ -409,12 +415,17 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 
 		resp, err := c.doHTTP(req)
 		if err != nil {
-			lastErr = &APIError{Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt, Err: redactRequestError(err)}
+			lastErr = &APIError{
+				Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt,
+				Err: classifyRequestError(ctx, redactRequestError(err)),
+			}
 			if attempt < attempts && ctx.Err() == nil {
-				delay := c.backoffFor(attempt)
-				if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
-					logEvent("warn", "request_retry", attempt, 0, started, lastErr)
-					continue
+				delay := c.retryDelayFor(attempt, "", time.Now())
+				if !retryDelayExceedsDeadline(ctx, delay) {
+					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
+						logEvent("warn", "request_retry", attempt, 0, started, lastErr)
+						continue
+					}
 				}
 			}
 			logEvent("error", "request", attempt, 0, started, lastErr)
@@ -431,12 +442,15 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				CallID:     callID,
 				Attempts:   attempt,
 				StatusCode: resp.StatusCode,
-				Err:        fmt.Errorf("read response: %w", readErr),
+				Err:        classifyRequestError(ctx, fmt.Errorf("read response: %w", readErr)),
 			}
 			if attempt < attempts && ctx.Err() == nil {
-				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
-					logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
-					continue
+				delay := c.retryDelayFor(attempt, "", time.Now())
+				if !retryDelayExceedsDeadline(ctx, delay) {
+					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
+						logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
+						continue
+					}
 				}
 			}
 			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
@@ -463,9 +477,12 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 			}
 			if (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) &&
 				attempt < attempts && ctx.Err() == nil {
-				if sleepErr := sleepWithContext(ctx, c.backoffFor(attempt)); sleepErr == nil {
-					logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
-					continue
+				delay := c.retryDelayFor(attempt, resp.Header.Get("Retry-After"), time.Now())
+				if !retryDelayExceedsDeadline(ctx, delay) {
+					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
+						logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
+						continue
+					}
 				}
 			}
 			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
@@ -600,7 +617,98 @@ func (c *Client) backoffFor(attempt int) time.Duration {
 }
 
 func (c *Client) busyBackoffFor(attempt int) time.Duration {
-	return exponentialBackoff(c.busyRetryBackoff, attempt)
+	return jitteredBackoff(exponentialBackoff(c.busyRetryBackoff, attempt))
+}
+
+// jitteredBackoff applies equal jitter: the result is in [base/2, base].
+// Keeping a floor avoids immediate retry storms while randomizing the upper
+// half prevents clients from retrying in lockstep.
+func jitteredBackoff(base time.Duration) time.Duration {
+	if base <= 0 {
+		return 0
+	}
+	half := base / 2
+	if half <= 0 {
+		return base
+	}
+	return half + time.Duration(mathrand.Int64N(int64(half)))
+}
+
+// retryDelayFor picks the wait before the next attempt. A valid Retry-After
+// header wins over the exponential backoff; otherwise the jittered backoff is
+// used.
+func (c *Client) retryDelayFor(attempt int, retryAfter string, now time.Time) time.Duration {
+	if delay, ok := parseRetryAfter(retryAfter, now); ok {
+		return delay
+	}
+	return jitteredBackoff(c.backoffFor(attempt))
+}
+
+// parseRetryAfter understands both forms allowed by RFC 9110: delay-seconds
+// and an HTTP-date. It returns ok=false when the header is blank or malformed.
+func parseRetryAfter(value string, now time.Time) (time.Duration, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, false
+	}
+	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
+		if seconds < 0 {
+			return 0, false
+		}
+		maxSeconds := int64(maxRetryAfterDelay / time.Second)
+		if seconds > maxSeconds {
+			return maxRetryAfterDelay, true
+		}
+		return time.Duration(seconds) * time.Second, true
+	}
+	when, err := http.ParseTime(value)
+	if err != nil {
+		return 0, false
+	}
+	delay := when.Sub(now)
+	if delay < 0 {
+		return 0, true
+	}
+	if delay > maxRetryAfterDelay {
+		return maxRetryAfterDelay, true
+	}
+	return delay, true
+}
+
+// retryDelayExceedsDeadline reports whether waiting delay would already be
+// longer than the remaining context budget. In that case retrying is futile;
+// the current error is returned without sleeping until the deadline.
+func retryDelayExceedsDeadline(ctx context.Context, delay time.Duration) bool {
+	if delay <= 0 || ctx == nil {
+		return false
+	}
+	deadline, ok := ctx.Deadline()
+	return ok && time.Until(deadline) <= delay
+}
+
+// classifyRequestError attaches ErrCanceled or ErrTimeout to transport-layer
+// failures while preserving the original cause for errors.Is/As checks.
+func classifyRequestError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) {
+		return fmt.Errorf("%w: %w", ErrCanceled, err)
+	}
+	if ctx != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return fmt.Errorf("%w: %w", ErrCanceled, ctx.Err())
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", ErrTimeout, err)
+	}
+	if ctx != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %w", ErrTimeout, ctx.Err())
+	}
+	var timeout interface{ Timeout() bool }
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return fmt.Errorf("%w: %w", ErrTimeout, err)
+	}
+	return err
 }
 
 func (c *Client) postForm(ctx context.Context, path, referer, op string, form url.Values, retryable bool) ([]byte, error) {

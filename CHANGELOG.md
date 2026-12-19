@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.8.0] - 2026-12-19
+
+### Added
+
+- `ErrTimeout` and `ErrCanceled` sentinel errors (wrapped in `*APIError`) for
+  context/HTTP timeouts and canceled requests; the underlying
+  `context.DeadlineExceeded`/`context.Canceled` causes remain available through
+  `errors.Is`.
+- `InvoiceDetail.ToInvoice()` rebuilds an `*entity.Invoice` from a portal
+  detail, including ETTN, document number, lines, taxes, return items, order,
+  waybill, receipt, and special-base fields, ready for `UpdateInvoice`.
+- Tests for `Retry-After` parsing, jitter bounds, deadline-aware retry
+  skipping, timeout/cancel classification, and invoice detail round-trips;
+  library coverage is 90.5%.
+
+### Changed
+
+- Read-only retries and busy retries use equal jitter on exponential backoff.
+- HTTP 429/5xx responses honor numeric and HTTP-date `Retry-After` headers
+  (capped at five minutes); retries are skipped when the requested wait would
+  exceed the context deadline.
+- README files document `Retry-After`/jitter, `ErrTimeout`/`ErrCanceled`, and
+  the `detail.ToInvoice()` update workflow.
+
 ## [1.7.1] - 2026-12-19
 
 ### Fixed
