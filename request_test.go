@@ -297,15 +297,6 @@ func TestListDisputeRequestsMappingAndRawCompatibility(t *testing.T) {
 		Kind: "0", Status: "0", Method: "",
 	})
 
-	raw, err := client.ListRequests(context.Background(), start, end)
-	if err != nil {
-		t.Fatalf("ListRequests: %v", err)
-	}
-	var rows []any
-	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 3 {
-		t.Fatalf("raw rows = %s, %v", raw, err)
-	}
-
 	if _, err := client.ListDisputeRequests(context.Background(), end, start); err == nil {
 		t.Fatal("expected end-before-start error")
 	}
@@ -332,9 +323,5 @@ func TestListDisputeRequestsRowErrorsAndNonArray(t *testing.T) {
 	requests, err := plainClient.ListDisputeRequests(context.Background(), day, day)
 	if err != nil || len(requests) != 0 {
 		t.Fatalf("non-array should be empty list, got %#v, %v", requests, err)
-	}
-	raw, err := plainClient.ListRequests(context.Background(), day, day)
-	if err != nil || string(raw) != "[]" {
-		t.Fatalf("raw non-array = %s, %v", raw, err)
 	}
 }

@@ -281,39 +281,6 @@ func (c *Client) DownloadDocument(ctx context.Context, ettn, onayDurumu string, 
 	}
 }
 
-// GetDownloadURL builds the portal download URL for a document without making
-// a network request. It is intended for handing the URL to a browser or
-// external downloader.
-//
-// SECURITY WARNING: the returned URL contains the active session token in its
-// query string. Do not log it, share it, or expose it in browser history or
-// Referer headers. Use DownloadDocument when you want the client to perform
-// the download and redact token-bearing errors automatically.
-func (c *Client) GetDownloadURL(ettn, onayDurumu string, docType ...document.Type) (string, error) {
-	ettn = strings.TrimSpace(ettn)
-	if ettn == "" {
-		return "", errors.New("fatura: ettn is required")
-	}
-	if err := validateApprovalStatus(onayDurumu); err != nil {
-		return "", err
-	}
-	kind := document.Invoice
-	if len(docType) > 0 {
-		kind = docType[0]
-	}
-	switch kind {
-	case document.Invoice, document.ProducerReceipt, document.SelfEmployedReceipt:
-	default:
-		return "", fmt.Errorf("fatura: unsupported document type %d", int(kind))
-	}
-	token := c.Token()
-	if token == "" {
-		return "", ErrNotLoggedIn
-	}
-	query := downloadQuery(token, ettn, kind.String(), onayDurumu)
-	return c.endpoint(pathDownload) + "?" + query.Encode(), nil
-}
-
 func emptyDocumentError(ettn, belgeTip, onayDurumu string, cause error) *APIError {
 	return &APIError{
 		Op:      "DownloadDocument",

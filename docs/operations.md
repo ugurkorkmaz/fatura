@@ -190,9 +190,8 @@ friendly inputs and exact accounting arithmetic.
 
 **Can the library generate a PDF?**
 No, and intentionally so. The portal gives us official HTML, ZIP, and PDF
-output; we return those. The optional `examples/pdf` adapter can render portal
-HTML with local Chrome/Chromium; fake client-side PDFs are not official
-documents.
+output; we return those as-is. Use your own tooling outside the library if you
+need a different format; fake client-side PDFs are not official documents.
 
 **Why does SMM HTML return an error?**
 That is a portal bug. Use `GetSelfEmployedReceipt` for the data and

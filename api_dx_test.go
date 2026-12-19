@@ -46,9 +46,6 @@ func TestExportedCommandAndPageConstantsMatchInternalMappings(t *testing.T) {
 			t.Errorf("empty exported command/page for %+v", pair.cmd)
 		}
 	}
-	if downloadCommand != CommandDocumentDownload {
-		t.Errorf("downloadCommand = %q, want %q", downloadCommand, CommandDocumentDownload)
-	}
 }
 
 func TestDispatchWithExportedConstants(t *testing.T) {

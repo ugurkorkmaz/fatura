@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.0.0] - 2026-12-19
+
+### Removed (breaking)
+
+- Removed `Client.ListRequests`; use `ListDisputeRequests` for typed mapped
+  rows and errors.
+- Removed `Client.SaveUser`; use `UpdateUser`, which performs a safe
+  read-merge-write and preserves the read-only `VknTckn`.
+- Removed `Client.GetDownloadURL`; use `DownloadDocument`, which performs the
+  request and redacts token-bearing errors.
+- Unexported the download command identifier (`CommandDocumentDownload` is no
+  longer part of the public command constants).
+- Removed the optional `examples/pdf` Chrome/Chromium adapter; HTML-to-PDF
+  conversion remains outside the library's scope.
+
+### Changed
+
+- Simplified English/Turkish documentation, security notes, tests, and example
+  listings to match the reduced API surface; library coverage remains 90.6%.
+
 ## [1.9.1] - 2026-12-19
 
 ### Fixed

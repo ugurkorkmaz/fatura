@@ -305,18 +305,6 @@ func (c *Client) RespondToDisputeRequest(ctx context.Context, input DisputeRespo
 	return err
 }
 
-// ListRequests returns the incoming cancellation/objection requests in the
-// given date range as a raw JSON array (for backward compatibility). Use
-// ListDisputeRequests for mapped rows. Error rows returned by the portal inside
-// the array are converted to *APIError.
-func (c *Client) ListRequests(ctx context.Context, start, end time.Time) (json.RawMessage, error) {
-	rows, err := c.fetchDisputeRows(ctx, start, end)
-	if err != nil {
-		return nil, err
-	}
-	return rows, nil
-}
-
 // ListDisputeRequests returns incoming cancellation/objection requests converted
 // to mapped rows. Missing fields fall back to safe defaults.
 func (c *Client) ListDisputeRequests(ctx context.Context, start, end time.Time) ([]entity.DisputeRequest, error) {
@@ -402,7 +390,7 @@ func (c *Client) normalizeRequestList(cmd gibCommand, data json.RawMessage) (jso
 	var rows []json.RawMessage
 	if err := json.Unmarshal(trimmed, &rows); err != nil {
 		return nil, &APIError{
-			Op:       "ListRequests",
+			Op:       "ListDisputeRequests",
 			Command:  cmd.Name,
 			PageName: cmd.Page,
 			Body:     truncateText(string(trimmed), 2048),
