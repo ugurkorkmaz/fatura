@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- Form requests now declare `application/x-www-form-urlencoded; charset=UTF-8`,
+  matching the official portal frontend. Without the charset declaration the
+  test portal parsed form bodies as ISO-8859-1 and corrupted Turkish
+  characters in created/updated document payloads.
+- Verified the live write lifecycles (invoice, producer receipt, self-employed
+  receipt: create → detail → HTML/ZIP/PDF download → update → readback) against
+  the test portal; `docs/verification.md` records the run.
+
 ## [2.0.0] - 2026-12-19
 
 ### Removed (breaking)
