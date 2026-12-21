@@ -1,0 +1,38 @@
+{
+  "aliciAdi": "E2E",
+  "aliciSoyadi": "E2E-SAMPLE",
+  "belgeNumarasi": "GIB2026000000016",
+  "hata": "",
+  "hesaplananv0003": 20,
+  "hesaplananv8001": 5,
+  "hesaplananv9040": 10,
+  "hesaplananvSGK_PRIMTutari": 10,
+  "malhizmetToplamTutari": 1000,
+  "mustahsilTable": [
+    {
+      "birim": "KGM",
+      "birimFiyat": 100,
+      "malHizmet": "Ceviz",
+      "malHizmetTutari": 1000,
+      "miktar": 10,
+      "v0003Orani": 2,
+      "v0003Tutari": 20,
+      "v8001Orani": 0.5,
+      "v8001Tutari": 5,
+      "v9040Orani": 1,
+      "v9040Tutari": 10,
+      "vSGK_PRIMOrani": 1,
+      "vSGK_PRIMTutari": 10
+    }
+  ],
+  "not": "E2E güncellenmiş müstahsil notu\n",
+  "odenecekTutar": 955,
+  "saat": "15:29:50",
+  "sehir": "İstanbul",
+  "tarih": "21/12/2026",
+  "teslimTarih": "21/12/2026",
+  "uuid": "22222222-3333-4444-8555-666666666666",
+  "vergilerDahilToplamTutar": 1000,
+  "vknTckn": "11111111111",
+  "websitesi": "https://ornek.test"
+}

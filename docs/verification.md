@@ -4,7 +4,7 @@ This document records what has been verified against the GİB test portal
 (`https://earsivportaltest.efatura.gov.tr/`) and what remains to be verified
 before relying on write flows in production.
 
-Last updated: 2026-12-21 (live write lifecycle verified on the test portal).
+Last updated: 2026-12-21 (extended live scenarios verified on the test portal).
 
 ## Verified live (read-only)
 
@@ -39,6 +39,42 @@ The test portal accepted document creation again when checked on 2026-12-21
   detail readback → PDF download.
 - Session permission probe still preserves the live token after a permission
   denial.
+
+### Verified live (extended scenarios, 2026-12-21)
+
+The optional extended suite (`FATURA_INTEGRATION_EXTENDED=1`) also passed
+against freshly allocated test users:
+
+- `UpdateUser`: updating `WebSitesiAdresi` persisted on readback while
+  `VknTckn` and untouched profile fields stayed unchanged.
+- `GetDocument`: raw invoice detail JSON contains the created document number.
+- `ListDrafts` with `HangiTipBuyuk` and `WithDocumentType` filters, plus
+  `ListIncomingDocuments` read-only.
+- TEVKIFAT invoice with withholding code `613` and an `OTV1Liste` named tax:
+  detail readback preserved the withholding code, named tax lines, totals
+  (`Withholdings=1800`, `AdditionalTaxes=100`, `GrandTotal=13320`,
+  `PayableAmount=11520`).
+- Foreign-currency invoice in EUR with exchange rate `37.42`: readback kept
+  currency and rate.
+- IADE return invoice referencing a previously created invoice in the same
+  test account: readback returned the `ReturnItems` reference.
+- Draft deletion: `CancelDraft` reached `EARSIV_PORTAL_FATURA_SIL` and received
+  the long-standing test-portal rejection `"Silinirken bir sorun oluştu."`;
+  the delete success path remains unverifiable while the test portal does not
+  support deletion.
+- Sanitized live detail responses are kept under `testdata/live/` and covered
+  by offline decode tests.
+
+Two readback quirks discovered from the live responses were fixed: the test
+portal returned zero top-level `hesaplanankdv`/`vergilerToplami` despite
+line-level VAT, and echoed every `V<tax>...` field as zero. The read model now
+falls back to line-derived totals when a top-level total is zero and ignores
+all-zero named tax fields.
+
+**Rate limiting note:** after a rapid burst of sequential creates (the three
+core lifecycles followed by the extended special invoices), the next create
+returned `Hata kodu: 4 / ErrPortalBusy`. Space extended write runs out instead
+of retrying immediately; the mutation remains single-attempt by design.
 
 ### Turkish character encoding fix
 
@@ -95,9 +131,11 @@ Hata kodu: 4
 The following flows are implemented and covered offline but still need one
 successful live run when preconditions are available:
 
-- Return invoices (`IADE` / `ReturnItems`) and named tax/withholding/special
-  base payloads; these are covered by offline payload and calculation tests.
-- Draft deletion (`DeleteDrafts` / `CancelDraft`).
+- Draft deletion success path (`DeleteDrafts` / `CancelDraft`): the test portal
+  still rejects `EARSIV_PORTAL_FATURA_SIL` with `"Silinirken bir sorun
+  oluştu."`, as documented in earlier releases.
+- Remaining special invoice types: `OZELMATRAH`, `ISTISNA`, `KONAKLAMA` (the
+  TEVKIFAT/named-tax, EUR and IADE scenarios now have live coverage above).
 - Cancellation/objection create/respond flows (preconditions require approved
   documents).
 - SMS/HSM signing flows (test environment may deny permissions).
@@ -132,6 +170,22 @@ successful live run when preconditions are available:
    fields. Login responses are not recorded, and recording is disabled unless
    the environment variable is set. Still review and anonymize every captured
    file (account details, ETTNs, buyer data) before committing it as a fixture.
+
+   The optional extended write scenarios (user update, special invoices,
+   foreign currency, IADE return, draft deletion attempt) require an extra
+   flag:
+
+   ```bash
+   FATURA_INTEGRATION_ALLOCATE=1 FATURA_INTEGRATION_WRITE=1 \
+   FATURA_INTEGRATION_EXTENDED=1 \
+     go test -tags integration -run \
+       'TestIntegration(UpdateUserPreservesIdentity|SpecialInvoicesAndReturnLifecycle|DeleteDraftLifecycle)' \
+     -v ./...
+   ```
+
+   Run extended scenarios separately from the core write suite when possible;
+   rapid sequential creates can trigger the test portal's `Hata kodu: 4`
+   throttling.
 3. If the portal returns `ErrPortalBusy` for creation, confirm whether the
    official web UI shows the same message before changing payloads or library
    code. Do not retry creation commands automatically (mutations are

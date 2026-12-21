@@ -1,0 +1,43 @@
+{
+  "aciklama": "E2E güncellenmiş serbest meslek makbuzu",
+  "adi": "E2E",
+  "belgeNumarasi": "GIB2026000000147",
+  "binaAdi": "",
+  "binaNo": "",
+  "brtUcret": 1000,
+  "bulvarCaddeSokak": "Test Sk.",
+  "ettn": "33333333-4444-4555-8666-777777777777",
+  "gvStpjTtari": 200,
+  "hata": "",
+  "kapiNo": "",
+  "kasabaKoy": "",
+  "kdvTahakkukIcin": false,
+  "kdvTtri": 200,
+  "kdvTvkftTtri": 100,
+  "kur": 0,
+  "mahalleSemtIlce": "",
+  "netAlinanToplam": 900,
+  "netUcretTtr": 800,
+  "paraBirimi": "TRY",
+  "postaKodu": "",
+  "saat": "15:29:54",
+  "sehir": "İstanbul",
+  "serbestTable": [
+    {
+      "brutUcret": 1000,
+      "kdv": 20,
+      "kdvTevkifatOrani": 50,
+      "neIcinAlindigi": "Danışmanlık",
+      "netAlinan": 900,
+      "netUcret": 800,
+      "stopaj": 20
+    }
+  ],
+  "soyadi": "E2E-SAMPLE",
+  "tarih": "21/12/2026",
+  "thsilEdilenKdv": 100,
+  "ulke": "Türkiye",
+  "unvan": "",
+  "vergiDairesi": "Maltepe",
+  "vknTckn": "11111111111"
+}

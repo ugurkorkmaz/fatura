@@ -71,6 +71,13 @@ portal. Detailed live verification notes and a write-test runbook are kept in
   → detail → HTML → download → update → readback) pass against the test portal
   with `FATURA_INTEGRATION_WRITE=1` (verified 2026-12-21); see
   [docs/verification.md](verification.md).
+- Extended live checks (`FATURA_INTEGRATION_EXTENDED=1`) pass for `UpdateUser`,
+  raw `GetDocument` reads, `Buyuk` filtering, `ListIncomingDocuments`, TEVKIFAT
+  with named tax, EUR foreign currency, and IADE return readback. Draft deletion
+  reached the portal but is rejected by the test environment with
+  `"Silinirken bir sorun oluştu."`; the remaining special invoice types still
+  need live verification. Rapid sequential writes can trigger the test portal's
+  `Hata kodu: 4` throttling.
 
 ### Production checklist
 

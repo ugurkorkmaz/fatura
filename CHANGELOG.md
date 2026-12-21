@@ -2,6 +2,34 @@
 
 All notable changes to this project are documented in this file.
 
+## [2.0.2] - 2026-12-21
+
+### Fixed
+
+- Invoice detail readback falls back to line-derived totals when the portal
+  returns zero top-level `hesaplanankdv`/`vergilerToplami` despite line-level
+  VAT (observed on live test-portal responses).
+- Invoice detail readback skips all-zero `V<tax>...` fields echoed by the
+  portal, so `InvoiceDetail.LineItems[].Taxes` only contains active taxes.
+
+### Added
+
+- Extended live integration scenarios behind `FATURA_INTEGRATION_EXTENDED=1`:
+  `UpdateUser`, TEVKIFAT with withholding code and named tax, EUR foreign
+  currency, IADE return readback, and a `CancelDraft` attempt (skips the known
+  test-portal deletion rejection).
+- Expanded read-only live coverage for `ListDrafts` `Buyuk`/document-type
+  filtering, `ListIncomingDocuments`, and raw `GetDocument`.
+- Sanitized live detail fixtures under `testdata/live/` with offline decode
+  tests for updated invoice, producer receipt, and self-employed receipt
+  responses.
+
+### Changed
+
+- Updated verification and operations documentation (English/Turkish) with
+  the 2026-12-21 extended live results, readback quirks, and the test portal's
+  rapid-write `Hata kodu: 4` throttling note.
+
 ## [2.0.1] - 2026-12-21
 
 ### Fixed
