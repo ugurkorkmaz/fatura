@@ -71,6 +71,13 @@ Ayrıntılı canlı doğrulama notları ve yazma testi çalıştırma rehberi
   çözümleme → ayrıntı → HTML → indirme → güncelleme → geri okuma) test
   portalına karşı `FATURA_INTEGRATION_WRITE=1` ile geçer (2026-12-21'de
   doğrulandı); bkz. [docs/verification.md](../verification.md).
+- Genişletilmiş canlı kontroller (`FATURA_INTEGRATION_EXTENDED=1`) `UpdateUser`,
+  ham `GetDocument`, `Buyuk` filtreleme, `ListIncomingDocuments`, isimli
+  vergili TEVKIFAT, EUR dövizli fatura ve IADE iade geri okuması için geçer.
+  Taslak silme isteği portala ulaştı ancak test ortamı tarafından
+  `"Silinirken bir sorun oluştu."` ile reddediliyor; kalan özel fatura türleri
+  hâlâ canlı doğrulama bekliyor. Hızlı ardışık yazmalar test portalının
+  `Hata kodu: 4` hız sınırını tetikleyebilir.
 
 ### Üretim kontrol listesi
 

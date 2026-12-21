@@ -74,6 +74,31 @@ func TestIntegrationUserAndListing(t *testing.T) {
 		t.Logf("document: ettn=%s type=%s status=%s date=%s", doc.Ettn, doc.DocumentType, doc.ApprovalStatus, doc.Date)
 	}
 
+	buyuk, err := client.ListDrafts(ctx, now, now, WithHangiTip(HangiTipBuyuk))
+	if err != nil {
+		t.Fatalf("ListDrafts(Buyuk): %v", err)
+	}
+	for _, doc := range buyuk {
+		switch doc.DocumentType {
+		case document.Invoice.String(), document.ProducerReceipt.String(), document.SelfEmployedReceipt.String():
+		default:
+			t.Errorf("unexpected document type in Buyuk list: %q", doc.DocumentType)
+		}
+	}
+	receipts, err := client.ListDrafts(ctx, now, now,
+		WithHangiTip(HangiTipBuyuk), WithDocumentType(document.ProducerReceipt))
+	if err != nil {
+		t.Fatalf("ListDrafts(ProducerReceipt): %v", err)
+	}
+	for _, doc := range receipts {
+		if doc.DocumentType != document.ProducerReceipt.String() {
+			t.Errorf("producer receipt filter returned %q", doc.DocumentType)
+		}
+	}
+	if _, err := client.ListIncomingDocuments(ctx, now, now); err != nil {
+		t.Fatalf("ListIncomingDocuments: %v", err)
+	}
+
 	if _, err := client.ListDisputeRequests(ctx, now, now); err != nil {
 		t.Fatalf("ListDisputeRequests: %v", err)
 	}
@@ -127,12 +152,25 @@ func TestIntegrationCreateInvoiceLifecycle(t *testing.T) {
 	t.Logf("created invoice: ettn=%s documentNo=%s date=%s status=%s",
 		created.Ettn, created.DocumentNumber, created.Date, created.ApprovalStatus)
 
+	rawDetail, err := client.GetDocument(ctx, created.Ettn)
+	if err != nil {
+		t.Fatalf("GetDocument: %v", err)
+	}
+	if !strings.Contains(string(rawDetail), created.DocumentNumber) {
+		t.Errorf("raw detail does not contain document number %q", created.DocumentNumber)
+	}
+
 	detail, err := client.GetInvoice(ctx, created.Ettn)
 	if err != nil {
 		t.Fatalf("GetInvoice: %v", err)
 	}
 	if detail.Buyer.TaxOrIdentityNumber != "11111111111" {
 		t.Errorf("buyer VKN = %q", detail.Buyer.TaxOrIdentityNumber)
+	}
+	if detail.Totals.TaxBase != 100 || detail.Totals.CalculatedVAT != 20 ||
+		detail.Totals.TotalTaxes != 20 || detail.Totals.GrandTotal != 120 ||
+		detail.Totals.PayableAmount != 120 {
+		t.Errorf("invoice totals = %#v", detail.Totals)
 	}
 
 	html, err := client.GetDocumentHTML(ctx, created.Ettn, created.ApprovalStatus)

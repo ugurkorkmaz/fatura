@@ -704,7 +704,14 @@ func portalInvoiceTotals(raw map[string]any, computed InvoiceTotals) InvoiceTota
 		if !ok {
 			return fallback
 		}
-		return numValue(value, fallback)
+		parsed := numValue(value, fallback)
+		// The test portal can return zero top-level VAT/tax totals even when
+		// line items carry VAT. Treat an explicit zero as missing when the
+		// line-derived fallback is non-zero so the read model stays consistent.
+		if parsed == 0 && fallback != 0 {
+			return fallback
+		}
+		return parsed
 	}
 	return InvoiceTotals{
 		LineTotal:       pick("malhizmetToplamTutari", computed.LineTotal),
@@ -745,6 +752,9 @@ func readInvoiceTaxes(row map[string]any) []InvoiceTax {
 		}
 		if hasVAT {
 			entry.VATAmount = numValue(vatRaw, 0)
+		}
+		if entry.Rate == 0 && entry.Amount == 0 && entry.VATAmount == 0 {
+			continue
 		}
 		taxes = append(taxes, entry)
 	}
