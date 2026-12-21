@@ -4,8 +4,7 @@ This document records what has been verified against the GİB test portal
 (`https://earsivportaltest.efatura.gov.tr/`) and what remains to be verified
 before relying on write flows in production.
 
-Last updated: 2026-12-19 (fixture recorder added; live status unchanged since
-07:58 Türkiye time).
+Last updated: 2026-12-21 (live write lifecycle verified on the test portal).
 
 ## Verified live (read-only)
 
@@ -24,9 +23,36 @@ Last updated: 2026-12-19 (fixture recorder added; live status unchanged since
   `Onaylanmadı` and `Silinmiş` statuses), showing that the test portal
   previously accepted document creation.
 
-## Current blocker: portal-side write outage (2026-12-19 06:49–07:10 TR)
+## Verified live (write lifecycle, 2026-12-21)
 
-During the latest attempt window, document creation was blocked even for the
+The test portal accepted document creation again when checked on 2026-12-21
+(Türkiye time) with freshly allocated test users
+(`FATURA_INTEGRATION_ALLOCATE=1 FATURA_INTEGRATION_WRITE=1`):
+
+- Invoice: `CreateInvoice` → ETTN and document number resolution → `GetInvoice`
+  → `GetDocumentHTML` → `DownloadDocument` ZIP → `UpdateInvoice` → detail
+  readback → `ListDrafts`.
+- Producer receipt: `CreateProducerReceipt` → `GetProducerReceipt` → totals
+  check → `UpdateProducerReceipt` → detail readback → ZIP download.
+- Self-employed receipt: `CreateSelfEmployedReceipt` →
+  `GetSelfEmployedReceipt` → totals check → `UpdateSelfEmployedReceipt` →
+  detail readback → PDF download.
+- Session permission probe still preserves the live token after a permission
+  denial.
+
+### Turkish character encoding fix
+
+Live readback of updated notes/descriptions initially returned mojibake
+(`E2E gÃ¼ncellenmiÅŸ ...`). The portal parses form bodies as ISO-8859-1 unless
+the request declares a charset, so UTF-8 Turkish characters were corrupted
+server-side. Form requests now send
+`Content-Type: application/x-www-form-urlencoded; charset=UTF-8` (matching the
+official portal frontend), and all three lifecycles preserve Turkish characters
+in live readback.
+
+## Previously resolved: portal-side write outage (2026-12-19 06:49–07:10 TR)
+
+During the 2026-12-19 attempt window, document creation was blocked even for the
 portal's own web UI. Evidence gathered:
 
 - Library `CreateInvoice`, `CreateProducerReceipt`, and
@@ -54,12 +80,11 @@ portal's own web UI. Evidence gathered:
   seconds during the same window, indicating wider backend degradation or load
   on the test environment.
 
-Conclusion: no payload or client-side change can clear this; the blocker is the
-test portal backend itself. Do not paper over it by retrying mutations
-automatically in production code. Wait for the portal to recover and rerun the
-live write workflow.
+Conclusion: no payload or client-side change could clear that outage; the
+blocker was the test portal backend itself. The portal recovered by
+2026-12-21.
 
-The test portal consistently answers document creation commands with:
+The test portal answered document creation commands during the outage with:
 
 ```text
 Teknik bir hata oluştu.
@@ -67,13 +92,9 @@ Yoğunluk sebebiyle işlem tamamlanamadı. Daha sonra tekrar deneyiniz.
 Hata kodu: 4
 ```
 
-Therefore these flows are implemented and covered offline but still need one
-successful live run when the portal is available:
+The following flows are implemented and covered offline but still need one
+successful live run when preconditions are available:
 
-- Invoice and producer/self-employed receipt creation -> ETTN resolution ->
-  detail read -> HTML view -> ZIP/PDF download.
-- In-place draft update (`UpdateInvoice` / `UpdateDraft`) and the live update
-  step in `TestIntegrationCreateInvoiceLifecycle`.
 - Return invoices (`IADE` / `ReturnItems`) and named tax/withholding/special
   base payloads; these are covered by offline payload and calculation tests.
 - Draft deletion (`DeleteDrafts` / `CancelDraft`).
@@ -114,7 +135,9 @@ successful live run when the portal is available:
 3. If the portal returns `ErrPortalBusy` for creation, confirm whether the
    official web UI shows the same message before changing payloads or library
    code. Do not retry creation commands automatically (mutations are
-   single-attempt by design); wait and retry later.
+   single-attempt by design); wait and retry later. If Turkish text reads back
+   as mojibake, verify that form requests still declare
+   `application/x-www-form-urlencoded; charset=UTF-8`.
 4. Record the run date, account scope, commands, and any portal quirks in this
    file and update the Verification status section in `docs/operations.md` and
    `docs/tr/operations.md` (linked from the READMEs). The invoice write

@@ -201,6 +201,26 @@ func TestDispatchRequestShapeAndJPEncoding(t *testing.T) {
 	}
 }
 
+func TestFormRequestsDeclareUTF8Charset(t *testing.T) {
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		return dispatchOK(map[string]any{"ok": true})
+	})
+	client := NewClient(WithBaseURL(portal.URL))
+	client.setToken("tok")
+
+	note := "Türkçe: ğüşıöçĞÜŞİÖÇ"
+	if _, err := client.Dispatch(context.Background(), "CUSTOM_CMD", "RG_CUSTOM", map[string]any{"not": note}); err != nil {
+		t.Fatalf("Dispatch: %v", err)
+	}
+	rec := portal.last()
+	if got := rec.Header.Get("Content-Type"); got != "application/x-www-form-urlencoded; charset=UTF-8" {
+		t.Errorf("Content-Type = %q, want form encoding with UTF-8 charset", got)
+	}
+	if jp := rec.Form.Get("jp"); !strings.Contains(jp, note) {
+		t.Errorf("jp = %q, want it to contain %q", jp, note)
+	}
+}
+
 func TestDispatchHTTPErrorAndSessionHandling(t *testing.T) {
 	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		return http.StatusInternalServerError, "application/json", []byte(`{"error":"1","messages":[{"text":"sunucu"}]}`)

@@ -447,7 +447,9 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 			return nil, apiErr
 		}
 		if form != nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			// The portal form parser defaults to ISO-8859-1 when no charset is
+			// declared and would corrupt Turkish characters in payloads.
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
 		}
 		if accept != "" {
 			req.Header.Set("Accept", accept)
