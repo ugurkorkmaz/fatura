@@ -1,4 +1,4 @@
-# Ayrıntılı rehber
+# fatura ayrıntılı rehberi: GİB e-Arşiv faturaları, makbuzlar, indirmeler, iptal ve itirazlar, SMS/HSM imzalama ve portal tuhaflıkları
 
 [README](../../README.tr.md) · [English](../guide.md) · [Operasyon rehberi](operations.md)
 

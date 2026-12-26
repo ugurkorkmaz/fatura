@@ -1,4 +1,4 @@
-# Operations guide
+# fatura operations guide: errors, retries, verification, testing, and FAQ
 
 [README](../README.md) · [Türkçe](tr/operations.md) · [Detailed guide](guide.md)
 
@@ -124,9 +124,14 @@ go test -fuzz=FuzzMarshalJP . -fuzztime=10s
 Static analysis and vulnerability check (optional local tools used by CI):
 
 ```bash
-go run honnef.co/go/tools/cmd/staticcheck@latest ./...
-go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 ```
+
+These pinned tools require Go 1.26 or newer. The CI matrix runs them only on
+the `stable` leg (not `1.24.x`). Local `make lint` / `make vuln` may trigger Go's
+automatic toolchain download of Go 1.26+ when your installed Go is older; the
+project's application code remains Go 1.24 compatible.
 
 Convenience Make targets: `make ci`, `make cover-check`, `make fuzz`,
 `make lint`, `make vuln`, and `make readme-check`. A scheduled weekly `Fuzz`

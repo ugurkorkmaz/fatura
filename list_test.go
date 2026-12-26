@@ -136,6 +136,36 @@ func TestListDraftsStandardPageAndDocumentTypeFilter(t *testing.T) {
 	}
 }
 
+func TestListIncomingDocumentsSevenDayChunkBoundary(t *testing.T) {
+	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
+		return dispatchOK([]any{})
+	})
+	client := NewClient(WithBaseURL(portal.URL))
+	client.setToken("tok")
+
+	// Exactly 7 days is one chunk; the 8th day starts a second chunk.
+	if _, err := client.ListIncomingDocuments(context.Background(), time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 9, 7, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("ListIncomingDocuments: %v", err)
+	}
+	if portal.count() != 1 {
+		t.Fatalf("7-day range: expected 1 chunk, got %d", portal.count())
+	}
+	if _, err := client.ListIncomingDocuments(context.Background(), time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("ListIncomingDocuments: %v", err)
+	}
+	if portal.count() != 3 {
+		t.Fatalf("8-day range: expected 2 more chunks, total %d", portal.count())
+	}
+	_, _, jp := dispatchForm(t, portal.last())
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(jp), &payload); err != nil {
+		t.Fatalf("jp unmarshal: %v", err)
+	}
+	if payload["baslangic"] != "08/09/2026" || payload["bitis"] != "08/09/2026" {
+		t.Errorf("last chunk payload = %#v", payload)
+	}
+}
+
 func TestListIncomingDocumentsPayloadAndFilter(t *testing.T) {
 	fixture, err := os.ReadFile("testdata/draft_list.json")
 	if err != nil {

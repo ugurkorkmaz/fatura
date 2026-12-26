@@ -27,6 +27,15 @@ func (l *logCollector) snapshot() []LogEntry {
 	return append([]LogEntry(nil), l.entries...)
 }
 
+func TestLoggerFuncForwardsEntries(t *testing.T) {
+	var got LogEntry
+	var logger Logger = LoggerFunc(func(entry LogEntry) { got = entry })
+	logger.Log(LogEntry{Event: "request", Op: "op", Attempt: 2})
+	if got.Event != "request" || got.Op != "op" || got.Attempt != 2 {
+		t.Fatalf("forwarded entry = %#v", got)
+	}
+}
+
 func TestLoggerRecordsSafeRequestMetadata(t *testing.T) {
 	collector := &logCollector{}
 	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {

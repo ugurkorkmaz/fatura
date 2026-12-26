@@ -100,6 +100,9 @@ func TestRootHelperEdgeCases(t *testing.T) {
 	if got := buyerNameHint("", " Ali ", " Yılmaz "); got != "Ali Yılmaz" {
 		t.Errorf("buyerNameHint = %q", got)
 	}
+	if got := buyerNameHint("  Firma A.Ş. ", "Ali", "Veli"); got != "Firma A.Ş." {
+		t.Errorf("buyerNameHint with title = %q", got)
+	}
 	if got := joinName("", ""); got != "" {
 		t.Errorf("joinName empty = %q", got)
 	}
@@ -114,7 +117,6 @@ func TestRootHelperEdgeCases(t *testing.T) {
 		payload any
 		want    string
 	}{
-		{"raw", jpRaw(`{"a":1}`), `{"a":1}`},
 		{"bytes", []byte(`{"b":2}`), `{"b":2}`},
 		{"empty bytes", []byte(""), "{}"},
 		{"null bytes", []byte("null"), "{}"},

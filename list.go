@@ -73,19 +73,22 @@ func (c *Client) ListDrafts(ctx context.Context, start, end time.Time, opts ...L
 	if err != nil {
 		return nil, err
 	}
+	return c.listDocumentChunks(ctx, cmd, s, e, options.documentType, func(from, to string) any {
+		return draftListPayload{Baslangic: from, Bitis: to, HangiTip: options.hangiTip}
+	})
+}
 
+// listDocumentChunks runs cmd once per 7-day chunk of the normalized range
+// [s, e] and returns the rows whose document type matches documentType (all
+// rows when it is empty).
+func (c *Client) listDocumentChunks(ctx context.Context, cmd gibCommand, s, e time.Time, documentType string, payloadFor func(from, to string) any) ([]entity.Document, error) {
 	documents := make([]entity.Document, 0)
 	for cursor := s; !cursor.After(e); {
 		chunkEnd := cursor.AddDate(0, 0, 6)
 		if chunkEnd.After(e) {
 			chunkEnd = e
 		}
-		payload := draftListPayload{
-			Baslangic: cursor.Format("02/01/2006"),
-			Bitis:     chunkEnd.Format("02/01/2006"),
-			HangiTip:  options.hangiTip,
-		}
-		data, err := c.runCommand(ctx, cmd, payload)
+		data, err := c.runCommand(ctx, cmd, payloadFor(cursor.Format("02/01/2006"), chunkEnd.Format("02/01/2006")))
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +97,7 @@ func (c *Client) ListDrafts(ctx context.Context, start, end time.Time, opts ...L
 			return nil, err
 		}
 		for _, item := range items {
-			if options.documentType != "" && item.DocumentType != options.documentType {
+			if documentType != "" && item.DocumentType != documentType {
 				continue
 			}
 			documents = append(documents, item)
@@ -119,35 +122,9 @@ func (c *Client) ListIncomingDocuments(ctx context.Context, start, end time.Time
 	if err != nil {
 		return nil, err
 	}
-
-	documents := make([]entity.Document, 0)
-	for cursor := s; !cursor.After(e); {
-		chunkEnd := cursor.AddDate(0, 0, 6)
-		if chunkEnd.After(e) {
-			chunkEnd = e
-		}
-		payload := incomingListPayload{
-			Baslangic:            cursor.Format("02/01/2006"),
-			Bitis:                chunkEnd.Format("02/01/2006"),
-			HourlySearchInterval: "NONE",
-		}
-		data, err := c.runCommand(ctx, cmdIncomingList, payload)
-		if err != nil {
-			return nil, err
-		}
-		items, err := c.decodeDocumentList(cmdIncomingList, data)
-		if err != nil {
-			return nil, err
-		}
-		for _, item := range items {
-			if options.documentType != "" && item.DocumentType != options.documentType {
-				continue
-			}
-			documents = append(documents, item)
-		}
-		cursor = chunkEnd.AddDate(0, 0, 1)
-	}
-	return documents, nil
+	return c.listDocumentChunks(ctx, cmdIncomingList, s, e, options.documentType, func(from, to string) any {
+		return incomingListPayload{Baslangic: from, Bitis: to, HourlySearchInterval: "NONE"}
+	})
 }
 
 // IncomingExternalFilters are optional filters for ListIncomingExternal. An

@@ -467,14 +467,9 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				Op: op, Command: command, PageName: page, CallID: callID, Attempts: attempt,
 				Err: classifyRequestError(ctx, redactRequestError(err)),
 			}
-			if attempt < attempts && ctx.Err() == nil {
-				delay := c.retryDelayFor(attempt, "", time.Now())
-				if !retryDelayExceedsDeadline(ctx, delay) {
-					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
-						logEvent("warn", "request_retry", attempt, 0, started, lastErr)
-						continue
-					}
-				}
+			if c.waitBeforeRetry(ctx, attempt, attempts, "") {
+				logEvent("warn", "request_retry", attempt, 0, started, lastErr)
+				continue
 			}
 			logEvent("error", "request", attempt, 0, started, lastErr)
 			return nil, lastErr
@@ -492,14 +487,9 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				StatusCode: resp.StatusCode,
 				Err:        classifyRequestError(ctx, fmt.Errorf("read response: %w", readErr)),
 			}
-			if attempt < attempts && ctx.Err() == nil {
-				delay := c.retryDelayFor(attempt, "", time.Now())
-				if !retryDelayExceedsDeadline(ctx, delay) {
-					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
-						logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
-						continue
-					}
-				}
+			if c.waitBeforeRetry(ctx, attempt, attempts, "") {
+				logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
+				continue
 			}
 			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
 			return nil, lastErr
@@ -524,14 +514,9 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 				apiErr.Attempts = attempt
 			}
 			if (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) &&
-				attempt < attempts && ctx.Err() == nil {
-				delay := c.retryDelayFor(attempt, resp.Header.Get("Retry-After"), time.Now())
-				if !retryDelayExceedsDeadline(ctx, delay) {
-					if sleepErr := sleepWithContext(ctx, delay); sleepErr == nil {
-						logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
-						continue
-					}
-				}
+				c.waitBeforeRetry(ctx, attempt, attempts, resp.Header.Get("Retry-After")) {
+				logEvent("warn", "request_retry", attempt, resp.StatusCode, started, lastErr)
+				continue
 			}
 			logEvent("error", "request", attempt, resp.StatusCode, started, lastErr)
 			return nil, lastErr
@@ -540,6 +525,21 @@ func (c *Client) request(ctx context.Context, method, path string, query, form u
 		return data, nil
 	}
 	return nil, lastErr
+}
+
+// waitBeforeRetry sleeps before attempt+1 and reports whether another attempt
+// should be made. It returns false when attempts are exhausted, the context is
+// done, or the delay would outlast the deadline; the caller then returns its
+// current error.
+func (c *Client) waitBeforeRetry(ctx context.Context, attempt, attempts int, retryAfter string) bool {
+	if attempt >= attempts || ctx.Err() != nil {
+		return false
+	}
+	delay := c.retryDelayFor(attempt, retryAfter, time.Now())
+	if retryDelayExceedsDeadline(ctx, delay) {
+		return false
+	}
+	return sleepWithContext(ctx, delay) == nil
 }
 
 // doHTTP executes one HTTP request with a redirect policy that never

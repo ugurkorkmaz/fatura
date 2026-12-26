@@ -1,7 +1,7 @@
 **🇬🇧 English README:** [README.md](README.md) · **🇹🇷 Türkçe** (bu sayfa)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-90.6%25-brightgreen)](docs/tr/operations.md#test-ve-katkı)
+[![Coverage](https://img.shields.io/badge/coverage-91.6%25-brightgreen)](docs/tr/operations.md#test-ve-katkı)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -9,6 +9,8 @@
 [![License](https://img.shields.io/github/license/ugurkorkmaz/fatura)](LICENSE)
 
 # fatura — Türkiye'nin GİB e-Arşiv Portalı için cana yakın bir Go istemcisi
+
+Türkiye GİB e-Arşiv Portalı için resmi olmayan, topluluk tarafından sürdürülen bir Go istemcisi. Sıfır bağımlılık, Go 1.24+. Tipli fatura, üretici ve serbest meslek makbuzu akışları, indirme, iptal, SMS/HSM imzalama ile test ve üretim ortamlarını destekler.
 
 Merhaba! 👋
 
@@ -402,11 +404,13 @@ client := fatura.NewClient(
 README başlangıç için odaklı kalır. Belgelerin geri kalanı odaklı rehberlere
 bölünmüştür:
 
-- [Ayrıntılı rehber](docs/tr/guide.md): faturalar, müstahsil/serbest meslek
-  makbuzları, kullanıcı işlemleri, iptal/itiraz talepleri, SMS/HSM imzalama,
-  `Dispatch`, tarih/para ayrıntıları, portal tuhaflıkları ve örnekler.
-- [Operasyon rehberi](docs/tr/operations.md): hatalar ve yeniden denemeler,
-  canlı doğrulama durumu, üretim kontrol listesi, test/katkı ve SSS.
+- [Ayrıntılı fatura, makbuz ve imzalama rehberi](docs/tr/guide.md): faturalar,
+  müstahsil/serbest meslek makbuzları, kullanıcı işlemleri, iptal/itiraz
+  talepleri, SMS/HSM imzalama, `Dispatch`, tarih/para ayrıntıları, portal
+  tuhaflıkları ve örnekler.
+- [Operasyon rehberi: hatalar, yeniden denemeler, doğrulama ve SSS](docs/tr/operations.md):
+  hatalar ve yeniden denemeler, canlı doğrulama durumu, üretim kontrol listesi,
+  test/katkı ve SSS.
 
 ## Teşekkürler
 

@@ -1,7 +1,7 @@
 **🇹🇷 Türkçe README:** [README.tr.md](README.tr.md) · **🇬🇧 English** (this page)
 
 [![CI](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ugurkorkmaz/fatura/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-90.6%25-brightgreen)](docs/operations.md#testing-and-contributing)
+[![Coverage](https://img.shields.io/badge/coverage-91.6%25-brightgreen)](docs/operations.md#testing-and-contributing)
 [![Fuzz](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml/badge.svg)](https://github.com/ugurkorkmaz/fatura/actions/workflows/fuzz.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/ugurkorkmaz/fatura.svg)](https://pkg.go.dev/github.com/ugurkorkmaz/fatura)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/ugurkorkmaz/fatura)](go.mod)
@@ -9,6 +9,8 @@
 [![License](https://img.shields.io/github/license/ugurkorkmaz/fatura)](LICENSE)
 
 # fatura — a friendly Go client for the Turkish GİB e-Arşiv Portal
+
+An unofficial, community-maintained Go client for the Turkish GİB e-Arşiv Portal. Zero dependencies, Go 1.24+. Supports typed invoice, producer and self-employed receipt workflows, downloads, cancellations, SMS/HSM signing, and both test and production environments.
 
 Hello! 👋
 
@@ -395,11 +397,13 @@ client := fatura.NewClient(
 The README stays focused on getting you started. The rest of the documentation
 is split into focused guides:
 
-- [Detailed guide](docs/guide.md): invoices, producer/self-employed receipts,
-  user operations, cancellation/objection requests, SMS/HSM signing, `Dispatch`,
-  dates/money details, portal quirks, and examples.
-- [Operations guide](docs/operations.md): errors and retries, live verification
-  status, production checklist, testing/contributing, and FAQ.
+- [Detailed invoice, receipt, and signing guide](docs/guide.md): invoices,
+  producer/self-employed receipts, user operations, cancellation/objection
+  requests, SMS/HSM signing, `Dispatch`, dates/money details, portal quirks, and
+  examples.
+- [Operations guide: errors, retries, verification, and FAQ](docs/operations.md):
+  errors and retries, live verification status, production checklist,
+  testing/contributing, and FAQ.
 
 ## Thank you
 

@@ -1,4 +1,4 @@
-# Detailed guide
+# fatura detailed guide: GİB e-Arşiv invoices, receipts, downloads, cancellations and objections, SMS/HSM signing, and portal quirks
 
 [README](../README.md) · [Türkçe](tr/guide.md) · [Operations guide](operations.md)
 
