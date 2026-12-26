@@ -14,6 +14,21 @@ import (
 	"github.com/ugurkorkmaz/fatura/entity/enum/document"
 )
 
+func TestWaitBeforeRetryGate(t *testing.T) {
+	client := NewClient(WithRetry(3, 0))
+	if client.waitBeforeRetry(context.Background(), 3, 3, "") {
+		t.Error("exhausted attempts must not retry")
+	}
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if client.waitBeforeRetry(canceled, 1, 3, "") {
+		t.Error("canceled context must not retry")
+	}
+	if !client.waitBeforeRetry(context.Background(), 1, 3, "") {
+		t.Error("attempt 1 of 3 with zero backoff must retry")
+	}
+}
+
 func TestLoginTestAndProductionForms(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -143,6 +158,40 @@ func TestGetTestCredentials(t *testing.T) {
 	}
 }
 
+func TestNewClientSkipsNilOptions(t *testing.T) {
+	c := NewClient(nil, WithUserAgent("ua"), nil)
+	if c.userAgent != "ua" || c.baseURL != ProductionBaseURL || c.env != Production {
+		t.Fatalf("client = %#v", c)
+	}
+}
+
+func TestStripTokenFromReferer(t *testing.T) {
+	cases := []struct {
+		name    string
+		referer string
+		want    string // "" means the Referer header must be absent
+	}{
+		{name: "no referer", referer: "", want: ""},
+		{name: "token removed, other params kept", referer: "https://h/a?token=abc&x=1", want: "https://h/a?x=1"},
+		{name: "token-only query dropped", referer: "https://h/a?token=abc", want: "https://h/a"},
+		{name: "no token untouched", referer: "https://h/a?x=1", want: "https://h/a?x=1"},
+		{name: "unparseable with token dropped", referer: "http://h/%zz?token=abc", want: ""},
+		{name: "unparseable without token kept", referer: "http://h/%zz?x=1", want: "http://h/%zz?x=1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := &http.Request{Header: http.Header{}}
+			if tc.referer != "" {
+				req.Header.Set("Referer", tc.referer)
+			}
+			stripTokenFromReferer(req)
+			if got := req.Header.Get("Referer"); got != tc.want {
+				t.Fatalf("Referer = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDispatchRequestShapeAndJPEncoding(t *testing.T) {
 	_, portal := newTestPortal(t, func(rec recordedRequest) (int, string, []byte) {
 		return dispatchOK(map[string]any{"ok": true})
@@ -174,7 +223,6 @@ func TestDispatchRequestShapeAndJPEncoding(t *testing.T) {
 	}{
 		{nil, "{}"},
 		{json.RawMessage(`{"x":2}`), `{"x":2}`},
-		{jpRaw(`{"raw":true}`), `{"raw":true}`},
 		{struct {
 			A int `json:"a"`
 		}{A: 3}, `{"a":3}`},

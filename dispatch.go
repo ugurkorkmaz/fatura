@@ -12,9 +12,6 @@ import (
 	"unicode/utf8"
 )
 
-// jpRaw is JSON text to be sent verbatim as the jp field to dispatch.
-type jpRaw string
-
 // Dispatch runs any portal command directly. It is an escape hatch for
 // commands that do not have a dedicated library method.
 //
@@ -276,8 +273,6 @@ func marshalJP(payload any) (string, error) {
 	switch p := payload.(type) {
 	case nil:
 		return "{}", nil
-	case jpRaw:
-		return string(p), nil
 	case json.RawMessage:
 		trimmed := strings.TrimSpace(string(p))
 		if trimmed == "" || trimmed == "null" {

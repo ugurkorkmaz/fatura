@@ -1,4 +1,4 @@
-# Operasyon rehberi
+# fatura operasyon rehberi: hatalar, yeniden denemeler, doğrulama, testler ve SSS
 
 [README](../../README.tr.md) · [English](../operations.md) · [Ayrıntılı rehber](guide.md)
 
@@ -126,9 +126,14 @@ Statik analiz ve güvenlik açığı denetimi (CI'nın kullandığı isteğe ba�
 araçlar):
 
 ```bash
-go run honnef.co/go/tools/cmd/staticcheck@latest ./...
-go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 ```
+
+Bu sabitlenmiş araçlar Go 1.26 veya daha yenisini gerektirir. CI matrisi bunları
+yalnızca `stable` kolunda çalıştırır (`1.24.x` kolunda değil). Yerel `make lint` /
+`make vuln` komutları, kurulu Go sürümünüz eskiyse Go'nun Go 1.26+ araç zincirini
+otomatik indirmesini tetikleyebilir; proje uygulama kodu Go 1.24 uyumlu kalır.
 
 Kullanışlı Make hedefleri: `make ci`, `make cover-check`, `make fuzz`,
 `make lint`, `make vuln` ve `make readme-check`. Haftalık zamanlanmış `Fuzz` iş
